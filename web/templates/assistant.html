@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="head">
+  <div><h1>Assistant</h1>
+  <p class="muted">Ask about your findings, assets or where something lives in the app. It only reads; it never changes anything.</p></div>
+</div>
+{{if not .Enabled}}<div class="flash warn" role="status">The assistant is off. {{if .IsAdmin}}Turn it on in <a href="/settings#assistant">Settings → AI assistant</a>.{{else}}An administrator can turn it on in Settings.{{end}}</div>{{end}}
+{{if .Error}}<div class="flash bad" role="status">{{.Error}}</div>{{end}}
+<section class="card">
+  <form method="post" action="/assistant" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Ask about your findings
+      <input name="question" value="{{.Question}}" maxlength="2000" placeholder="e.g. Which high findings involve mail servers?">
+      <span class="hint">Answers come from the data this agent already stores. Nothing is scanned or sent to your hosts.</span>
+    </label>
+    <div class="actions"><button class="btn primary" type="submit" data-busy="Thinking.">Ask</button></div>
+  </form>
+  <p class="muted small">Try: <a href="/assistant?q=Summarise+the+open+findings+by+severity">Summarise the open findings</a> · <a href="/assistant?q=What+changed+in+the+last+7+days">What changed this week</a> · <a href="/assistant?q=Which+assets+are+mail+servers">Which assets are mail servers</a></p>
+</section>
+{{if .Answer}}<section class="card">
+  <h2>Answer</h2>
+  <pre class="notes">{{.Answer}}</pre>
+  {{if .Tools}}<p class="muted small">Looked up with: {{range $i, $n := .Tools}}{{if $i}}, {{end}}<span class="mono">{{$n}}</span>{{end}}</p>{{end}}
+</section>{{end}}
+{{end}}

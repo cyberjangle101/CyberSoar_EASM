@@ -158,6 +158,25 @@ func FuzzChannelInput(f *testing.F) {
 	})
 }
 
+// The assistant's reply parser reads whatever a model server sends back.
+func FuzzChatReply(f *testing.F) {
+	f.Add(`{"choices":[{"message":{"content":"there is one finding"}}]}`)
+	f.Add(`{"choices":[{"message":{"content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"search","arguments":"{\"query\":\"x\"}"}}]}}]}`)
+	f.Add(`{"choices":[]}`)
+	f.Add(`{}`)
+	f.Add(``)
+	f.Fuzz(func(t *testing.T, body string) {
+		rep, err := parseChatReply([]byte(body))
+		if err != nil {
+			return
+		}
+		for _, c := range rep.ToolCalls {
+			var args map[string]any
+			_ = json.Unmarshal([]byte(c.Function.Arguments), &args) // arguments are data, never code
+		}
+	})
+}
+
 func FuzzSettingsJSON(f *testing.F) {
 	b, _ := json.Marshal(DefaultSettings())
 	f.Add(string(b))

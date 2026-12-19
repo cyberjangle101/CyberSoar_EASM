@@ -50,6 +50,13 @@ type Settings struct {
 	// assistants). Off refuses every MCP request; the REST API is not affected.
 	MCPEnabled bool
 
+	// AI assistant (optional): an OpenAI-compatible chat endpoint used to summarise
+	// findings and answer questions about the stored data. It only ever reads.
+	// AIBaseURL is a base such as http://127.0.0.1:11434/v1 (Ollama's default).
+	AIEnabled bool
+	AIBaseURL string
+	AIModel   string
+
 	// Reporting digest email
 	DigestFrequency string // off | daily | weekly
 	DigestHour      int    // 0-23, server local time
@@ -147,6 +154,7 @@ func DefaultSettings() Settings {
 
 		UpdateCheck: true,
 		MCPEnabled:  true, // still needs a token, which only a signed-in user can create
+		AIBaseURL:   "http://127.0.0.1:11434/v1",
 
 		AlertMinEvents:         1,
 		AlertImmediateSeverity: "high",
@@ -359,6 +367,22 @@ func (s *Settings) Normalize() error {
 	for _, r := range s.SMTPTo {
 		if _, err := mail.ParseAddress(r); err != nil {
 			return fmt.Errorf("Recipient %q: %w", r, err) //nolint:staticcheck // shown verbatim in the settings form
+		}
+	}
+	// AI assistant: the address is validated even while off, so a typo is caught when saved.
+	s.AIBaseURL = strings.TrimSpace(s.AIBaseURL)
+	s.AIModel = strings.TrimSpace(s.AIModel)
+	if s.AIBaseURL != "" {
+		if _, err := aiEndpoint(s.AIBaseURL); err != nil {
+			return fmt.Errorf("AI assistant address: %w", err)
+		}
+	}
+	if s.AIEnabled {
+		switch {
+		case s.AIBaseURL == "":
+			return errors.New("AI assistant: enter the model server address (for example http://127.0.0.1:11434/v1)")
+		case s.AIModel == "":
+			return errors.New("AI assistant: enter the model name (the server lists them, for example ollama list)")
 		}
 	}
 	return nil

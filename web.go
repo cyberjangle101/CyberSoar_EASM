@@ -87,6 +87,8 @@ type Server struct {
 	stop     func()                 // shuts down an interactive run from System health (nil under a service manager and in tests)
 	restart  func()                 // after an update: starts the new program and stops this one (nil: restart by hand)
 	exePath  func() (string, error) // the program file an update replaces (tests point it at a temp file)
+	aiGap    time.Duration          // minimum pause between assistant questions per user
+	aiLast   map[int64]time.Time    // last assistant question time per user
 
 	dummyHash []byte
 }
@@ -96,6 +98,7 @@ var userRe = regexp.MustCompile(`^[A-Za-z0-9._-]{3,32}$`)
 // NewServer builds the web interface: templates, routes, security headers and session handling.
 func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*Server, error) {
 	s := &Server{store: store, eng: eng, log: log, boot: boot, sessions: map[string]*Session{}, fails: map[string]*failRec{},
+		aiGap: aiDefaultGap, aiLast: map[int64]time.Time{},
 		secure: boot.UsesTLS() || boot.SecureCookies}
 	h, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), bcrypt.DefaultCost)
 	s.dummyHash = h
@@ -151,7 +154,7 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 	}
 	s.tpl = map[string]*template.Template{}
-	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search"}
+	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant"}
 	for _, p := range pages {
 		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/layout.html", "web/templates/progress.html", "web/templates/triage.html", "web/templates/targetstable.html", "web/templates/domain.html", "web/templates/"+p+".html")
 		if err != nil {
@@ -309,6 +312,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /account", s.auth(permView, s.accountView))
 	mux.HandleFunc("POST /account/theme", s.auth(permView, s.themeSet))
 	mux.HandleFunc("GET /search", s.auth(permView, s.search))
+	mux.HandleFunc("GET /assistant", s.auth(permView, s.assistantView))
+	mux.HandleFunc("POST /assistant", s.auth(permView, s.assistantAsk))
 	mux.HandleFunc("POST /account/password", s.auth(permView, s.accountPassword))
 	mux.HandleFunc("GET /account/2fa", s.auth(permView, s.twoFactorView))
 	mux.HandleFunc("POST /account/2fa/begin", s.auth(permView, s.twoFactorBegin))
@@ -1588,6 +1593,7 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.AlertBaselineSummary, s.AlertCerts, s.AlertTXT = on("alert_baseline_summary"), on("alert_certs"), on("alert_txt")
 	s.AlertRemovals = on("alert_removals")
 	s.Require2FA, s.MCPEnabled = on("require_2fa"), on("mcp_enabled")
+	s.AIEnabled, s.AIBaseURL, s.AIModel = on("ai_enabled"), str("ai_base_url"), str("ai_model")
 	s.ActiveChecks, s.ActiveForeign, s.ActivePaths, s.ActiveBuckets = on("active_checks"), on("active_foreign"), on("active_paths"), on("active_buckets")
 	s.ActiveServices, s.ActiveSNMP = on("active_services"), on("active_snmp")
 	s.Screenshots, s.ChromePath = on("screenshots"), strings.TrimSpace(r.PostFormValue("chrome_path"))
@@ -1622,6 +1628,7 @@ func (s *Server) settingsView(w http.ResponseWriter, r *http.Request, sess *Sess
 	s.render(w, r, sess, "settings", http.StatusOK, map[string]any{
 		"Title": "Settings", "Nav": "settings", "S": st, "HasPassword": s.eng.HasSMTPPassword(),
 		"HasShodan": s.eng.HasSecret(secretShodan), "HasCensys": s.eng.HasSecret(secretCensys), "HasVT": s.eng.HasSecret(secretVT), "HasHIBP": s.eng.HasSecret(secretHIBP), "HasGitHub": s.eng.HasSecret(secretGitHub), "HasOTX": s.eng.HasSecret(secretOTX), "HasNRD": s.eng.HasSecret(secretNRD),
+		"HasAI":     s.eng.HasSecret(secretAIToken),
 		"Resolvers": strings.Join(st.DNSResolvers, "\n"), "Recipients": strings.Join(st.SMTPTo, "\n"),
 		"Listen": s.listenView(), "Cert": s.certView(), "Backup": s.backupView(),
 		"MCP": s.mcpView(r, st),
@@ -1703,6 +1710,7 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request, sess *Sess
 		{secretGitHub, "github_token", "GitHub", next.GitHubEnabled},
 		{secretOTX, "otx_key", "AlienVault OTX", next.OTXEnabled},
 		{secretNRD, "nrd_feed_key", "Newly registered domains feed", false}, // optional: some feeds put the token in the address
+		{secretAIToken, "ai_token", "AI assistant", false},                  // optional: a local model needs no key
 	} {
 		val, wipe := strings.TrimSpace(r.PostFormValue(k.field)), r.PostFormValue(k.field+"_clear") == "on"
 		if val != "" && !apiKeyRe.MatchString(val) {

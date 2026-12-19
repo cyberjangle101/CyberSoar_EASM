@@ -89,6 +89,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 | Findings | Severity, finding, source of evidence, risk, recommended fix; acknowledge / reopen. Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
 | Events | The change log that drives email alerts |
+| Assistant | Ask questions about the stored data in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). Uses any OpenAI-compatible model server (a local Ollama by default; a hosted one with a key) and is strictly read-only: it can search and summarise, never start scans or change anything |
 | Report | Summary for any period, CSV/JSON export |
 | System health | Whether each connector is connected (last success, last failure and reason, latency), a filterable **connection log** with plain-language troubleshooting hints, the data folder in use, plus database and scheduler status. *Check connections now* probes everything on demand |
 | Settings | Schedule, alerting, SMTP, data sources, optional API keys |
