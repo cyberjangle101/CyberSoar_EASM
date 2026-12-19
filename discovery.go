@@ -40,7 +40,7 @@ type Discovery struct {
 }
 
 // sourceURLs holds the base URLs of the passive sources (overridable in tests).
-type sourceURLs struct{ crtsh, hackertarget, otx, anubis, certspotter, urlscan, wayback, thc, subdomaincenter, commoncrawl, rapiddns string }
+type sourceURLs struct{ crtsh, hackertarget, otx, anubis, certspotter, urlscan, wayback, thc, subdomaincenter, commoncrawl, rapiddns, threatminer string }
 
 // Discoverer queries the passive subdomain sources (crt.sh, HackerTarget, OTX, Anubis and the optional keyed ones) and merges the results.
 type Discoverer struct {
@@ -71,6 +71,7 @@ func NewDiscoverer(cfg *Config, log *slog.Logger) *Discoverer {
 		subdomaincenter: "https://api.subdomain.center/",
 		commoncrawl:     "https://index.commoncrawl.org/",
 		rapiddns:        "https://rapiddns.io/subdomain/",
+		threatminer:     "https://api.threatminer.org/v2/domain.php",
 	}}
 }
 
@@ -226,6 +227,9 @@ func (d *Discoverer) Discover(ctx context.Context, root string) *Discovery {
 	}
 	if sc.RapidDNS.Enabled {
 		jobs = append(jobs, job{"rapiddns", hostsOnly(d.fetchRapidDNS)})
+	}
+	if sc.ThreatMiner.Enabled {
+		jobs = append(jobs, job{"threatminer", hostsOnly(d.fetchThreatMiner)})
 	}
 
 	if d.enr != nil {

@@ -276,6 +276,24 @@ func parseCommonCrawl(r io.Reader) ([]string, error) {
 	return hosts, sc.Err()
 }
 
+// ThreatMiner: passive DNS names, a plain JSON answer, no key.
+func (d *Discoverer) fetchThreatMiner(ctx context.Context, root string) ([]string, error) {
+	u := d.urls.threatminer + "?q=" + url.QueryEscape(root) + "&rt=5"
+	return d.fetchHosts(ctx, "threatminer", u, nil, parseThreatMiner)
+}
+
+// parseThreatMiner reads {"status_code":"200","results":["a.example.com"]}.
+// It answers 404 with "No DNS entries found" for unknown domains, which yields none.
+func parseThreatMiner(r io.Reader) ([]string, error) {
+	var res struct {
+		Results []string `json:"results"`
+	}
+	if err := json.NewDecoder(r).Decode(&res); err != nil {
+		return nil, err
+	}
+	return res.Results, nil
+}
+
 // RapidDNS: a free page with a table of names. It is HTML, so the parser accepts
 // only table cells that look exactly like a host name; the merge then keeps the
 // ones inside the monitored domain. Off by default because the page can change.

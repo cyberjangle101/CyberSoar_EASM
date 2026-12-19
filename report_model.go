@@ -14,6 +14,9 @@ import (
 // ReportOpts narrows the detail sections of a report.
 type ReportOpts struct {
 	Sev map[string]bool // severities to show; nil means all
+	// DetailNote optionally adds context to a finding's detail before it is
+	// rendered (the PDF uses it for EPSS / CISA KEV information).
+	DetailNote func(detail string) string
 }
 
 func (o ReportOpts) allows(sev string) bool { return o.Sev == nil || o.Sev[strings.ToLower(sev)] }
@@ -181,6 +184,9 @@ func enrichReport(rep *Report, all []Finding, since time.Time, opts ReportOpts) 
 	ex := &rep.Exec
 	ex.OpenBySev = map[string]int{}
 	for _, f := range all {
+		if opts.DetailNote != nil {
+			f.Detail = opts.DetailNote(f.Detail)
+		}
 		if f.Status == "open" && (f.Trust == trustUnconfirmed || f.Trust == trustDisputed) {
 			ex.Unconfirmed++ // not reported until a second source agrees (trust.go)
 			continue

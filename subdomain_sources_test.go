@@ -41,6 +41,19 @@ func TestParseRapidDNS(t *testing.T) {
 	}
 }
 
+func TestParseThreatMiner(t *testing.T) {
+	hosts, err := parseThreatMiner(strings.NewReader(`{"status_code":"200","results":["a.example.test","b.example.test"]}`))
+	if err != nil || len(hosts) != 2 || hosts[0] != "a.example.test" {
+		t.Fatalf("got %v %v", hosts, err)
+	}
+	if hosts, err := parseThreatMiner(strings.NewReader(`{"status_code":"404","status_message":"No DNS entries found"}`)); err != nil || len(hosts) != 0 {
+		t.Errorf("an empty answer: %v %v", hosts, err)
+	}
+	if _, err := parseThreatMiner(strings.NewReader(`not json`)); err == nil {
+		t.Error("garbage accepted")
+	}
+}
+
 func TestCommonCrawlUsesTheNewestIndex(t *testing.T) {
 	var srv *httptest.Server
 	oldAsked := false

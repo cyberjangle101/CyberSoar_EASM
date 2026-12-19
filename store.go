@@ -82,6 +82,10 @@ var schemaStmts = []string{
 		default_page TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, PRIMARY KEY(host, port))`,
 	`CREATE TABLE IF NOT EXISTS web_shots(
 		host TEXT NOT NULL, port INTEGER NOT NULL, taken TEXT NOT NULL, png BLOB NOT NULL, PRIMARY KEY(host, port))`,
+	// Earlier screenshots of the same page, newest first, a bounded number per host:port.
+	`CREATE TABLE IF NOT EXISTS web_shot_history(
+		id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, port INTEGER NOT NULL, taken TEXT NOT NULL, png BLOB NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS idx_shot_history_host ON web_shot_history(host, port, id)`,
 	`CREATE TABLE IF NOT EXISTS suggestions(
 		root TEXT NOT NULL, domain TEXT NOT NULL, via TEXT NOT NULL, detail TEXT NOT NULL, first_seen TEXT NOT NULL,
 		status TEXT NOT NULL DEFAULT 'new', PRIMARY KEY(root, domain))`,
@@ -99,6 +103,12 @@ var schemaStmts = []string{
 		id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
 		hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL DEFAULT '',
 		last_used TEXT NOT NULL DEFAULT '', revoked INTEGER NOT NULL DEFAULT 0)`,
+	// Signed-in browser sessions, so a restart does not sign everyone out. The
+	// cookie's token is stored only as its hash.
+	`CREATE TABLE IF NOT EXISTS sessions(
+		hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, csrf TEXT NOT NULL,
+		expires TEXT NOT NULL, created TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
 	`CREATE TABLE IF NOT EXISTS users(
 		id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
 		hash TEXT NOT NULL, role TEXT NOT NULL, created TEXT NOT NULL)`,
@@ -531,6 +541,7 @@ func (s *Store) DeleteTarget(id int64) error {
 	// so they are removed before the rows that name those hosts.
 	for _, q := range []string{
 		`DELETE FROM web_shots WHERE host IN (SELECT host FROM web_services WHERE root=?)`,
+		`DELETE FROM web_shot_history WHERE host IN (SELECT host FROM web_services WHERE root=?)`,
 		`DELETE FROM web_services WHERE root=?`,
 		`DELETE FROM subdomains WHERE root=?`, `DELETE FROM records WHERE root=?`, `DELETE FROM certs WHERE root=?`,
 		`DELETE FROM findings WHERE root=?`, `DELETE FROM events WHERE root=?`, `DELETE FROM scans WHERE root=?`,
@@ -825,6 +836,9 @@ func (s *Store) DeleteUser(id int64) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM api_tokens WHERE owner_id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id=?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -1454,6 +1468,13 @@ func (t *Tx) AddCert(root string, c CertInfo, now string) (bool, error) {
 // raises, so the test suite can prove that every rule fires on test data.
 var findingRaised func(kind string)
 
+// moreSpecificDomain reports whether a is a strictly more specific domain than b,
+// i.e. a is a sub-domain of b (both lower-case DNS names).
+func moreSpecificDomain(a, b string) bool {
+	a, b = strings.ToLower(strings.TrimSuffix(a, ".")), strings.ToLower(strings.TrimSuffix(b, "."))
+	return a != b && b != "" && strings.HasSuffix(a, "."+b)
+}
+
 // UpsertFinding records a finding. It returns true when the finding is new or has
 // reappeared after being resolved, i.e. when an alert should be raised.
 func (t *Tx) UpsertFinding(root, key, kind, severity, host, detail, source, now string) (bool, error) {
@@ -1465,9 +1486,17 @@ func (t *Tx) UpsertFinding(root, key, kind, severity, host, detail, source, now 
 	if err != nil || isNew {
 		return isNew, err
 	}
-	var status, have string
-	if err := t.tx.QueryRow(`SELECT status, source FROM findings WHERE key=?`, key).Scan(&status, &have); err != nil {
+	var status, have, haveRoot string
+	if err := t.tx.QueryRow(`SELECT status, source, root FROM findings WHERE key=?`, key).Scan(&status, &have, &haveRoot); err != nil {
 		return false, err
+	}
+	// The key is unique, so a nested monitored domain sees the same row as its
+	// parent. Attribute it to the most specific domain that covers it, so
+	// deleting the parent does not remove a finding the child still needs.
+	if moreSpecificDomain(root, haveRoot) {
+		if _, err := t.tx.Exec(`UPDATE findings SET root=? WHERE key=?`, root, key); err != nil {
+			return false, err
+		}
 	}
 	src := mergeSources(have, source)
 	if status == "resolved" {

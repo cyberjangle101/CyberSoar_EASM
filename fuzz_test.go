@@ -61,6 +61,7 @@ func FuzzParseHostLists(f *testing.F) {
 		_, _ = parseSubdomainCenter(strings.NewReader(body))
 		_, _ = parseCommonCrawl(strings.NewReader(body))
 		_, _ = parseRapidDNS(strings.NewReader(body))
+		_, _ = parseThreatMiner(strings.NewReader(body))
 		_, _, _ = parseTHC(strings.NewReader(body))
 		for _, status := range []int{403, 429, 503} {
 			_ = otxRefused(status, []byte(body))

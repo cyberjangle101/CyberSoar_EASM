@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -118,9 +119,12 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			apiError(w, http.StatusUnauthorized, "send the header  Authorization: Bearer <token>")
 			return
 		}
-		if _, _, err := s.store.TokenByPlain(strings.TrimSpace(tok)); err != nil {
+		if tok, _, err := s.store.TokenByPlain(strings.TrimSpace(tok)); err != nil {
 			s.recordFail(keys)
 			apiError(w, http.StatusUnauthorized, "the token is not valid, or has expired or been revoked")
+			return
+		} else if !s.apiLimit.allow("tok:" + strconv.FormatInt(tok.ID, 10)) {
+			apiError(w, http.StatusTooManyRequests, "this token is making requests too quickly; slow down")
 			return
 		}
 		s.clearFails(keys)

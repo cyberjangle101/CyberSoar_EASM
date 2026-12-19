@@ -45,6 +45,9 @@ type Settings struct {
 	// UpdateCheck asks GitHub once a day whether a newer release exists (it only tells
 	// administrators; installing is always their decision).
 	UpdateCheck bool
+	// UpdateAutoInstall lets the daily check install a newer release by itself (after a
+	// backup). It takes effect at the next restart; off by default.
+	UpdateAutoInstall bool
 
 	// MCPEnabled lets AI assistants connect to /mcp with an API token (Settings → AI
 	// assistants). Off refuses every MCP request; the REST API is not affected.
@@ -57,6 +60,10 @@ type Settings struct {
 	AIMode    string
 	AIBaseURL string
 	AIModel   string
+	// The managed local model (AIMode "managed"). When empty, the model pinned
+	// into this build is used; an administrator may point it at another GGUF file.
+	AIManagedModelURL string
+	AIManagedModelSHA string
 
 	// Reporting digest email
 	DigestFrequency string // off | daily | weekly
@@ -76,6 +83,7 @@ type Settings struct {
 	SubdomainCenterEnabled bool // names from api.subdomain.center (no key)
 	CommonCrawlEnabled     bool // hosts in the Common Crawl web index (no key)
 	RapidDNSEnabled        bool // names from the RapidDNS page (no key; HTML, off by default)
+	ThreatMinerEnabled     bool // names from ThreatMiner passive DNS (no key)
 
 	// DNS
 	DNSResolvers      []string
@@ -187,6 +195,7 @@ func DefaultSettings() Settings {
 		SubdomainCenterEnabled: true,
 		CommonCrawlEnabled:     true,
 		RapidDNSEnabled:        false, // the page is HTML and can change shape; on request only
+		ThreatMinerEnabled:     true,
 
 		DNSResolvers:      []string{"1.1.1.1:53", "8.8.8.8:53"},
 		DNSWorkers:        20,
@@ -398,6 +407,20 @@ func (s *Settings) Normalize() error {
 			return errors.New("AI assistant: enter the model name (the server lists them, for example ollama list)")
 		}
 	}
+	s.AIManagedModelURL = strings.TrimSpace(s.AIManagedModelURL)
+	s.AIManagedModelSHA = strings.ToLower(strings.TrimSpace(s.AIManagedModelSHA))
+	if (s.AIManagedModelURL == "") != (s.AIManagedModelSHA == "") {
+		return errors.New("AI assistant: give both the local model address and its SHA-256, or neither")
+	}
+	if s.AIManagedModelURL != "" {
+		u, err := url.Parse(s.AIManagedModelURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return errors.New("AI assistant: the local model address must be an https address")
+		}
+		if len(s.AIManagedModelSHA) != 64 || strings.Trim(s.AIManagedModelSHA, "0123456789abcdef") != "" {
+			return errors.New("AI assistant: the local model SHA-256 must be 64 hex characters")
+		}
+	}
 	return nil
 }
 
@@ -429,6 +452,7 @@ func (s Settings) RuntimeWith(sec Secrets) *Config {
 			SubdomainCenter: Toggle{s.SubdomainCenterEnabled},
 			CommonCrawl:     Toggle{s.CommonCrawlEnabled},
 			RapidDNS:        Toggle{s.RapidDNSEnabled},
+			ThreatMiner:     Toggle{s.ThreatMinerEnabled},
 			UserAgent:       "easm-agent/" + version + " (+defensive attack-surface monitoring)",
 		},
 		DNS: DNSCfg{

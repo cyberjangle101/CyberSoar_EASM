@@ -624,9 +624,21 @@ func (s *Server) detailWeb(d *AssetDetail, id string) error {
 
 // shotView serves a stored screenshot.
 func (s *Server) shotView(w http.ResponseWriter, r *http.Request, sess *Session) {
-	port, err := strconv.Atoi(r.URL.Query().Get("port"))
-	png, taken, ok := s.store.GetShot(r.URL.Query().Get("host"), port)
-	if err != nil || !ok {
+	q := r.URL.Query()
+	var png []byte
+	var taken string
+	var ok bool
+	if id, _ := strconv.ParseInt(q.Get("id"), 10, 64); id > 0 {
+		png, taken, ok = s.store.GetArchivedShot(id)
+	} else {
+		port, err := strconv.Atoi(q.Get("port"))
+		if err != nil {
+			s.renderError(w, r, sess, http.StatusNotFound, "Not found", "")
+			return
+		}
+		png, taken, ok = s.store.GetShot(q.Get("host"), port)
+	}
+	if !ok {
 		s.renderError(w, r, sess, http.StatusNotFound, "Not found", "")
 		return
 	}

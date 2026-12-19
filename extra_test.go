@@ -194,6 +194,11 @@ func TestSettingsValidationAndSecretStorage(t *testing.T) {
 		"bad recipient":      func(s *Settings) { s.SMTPTo = []string{"nope"} },
 		"ai bad address":     func(s *Settings) { s.AIBaseURL = "http://example.com/v1" },
 		"ai no model":        func(s *Settings) { s.AIMode, s.AIModel = "server", "" },
+		"ai managed pair":    func(s *Settings) { s.AIMode, s.AIManagedModelURL = "managed", "https://x.test/m.gguf" },
+		"ai managed sha":     func(s *Settings) { s.AIManagedModelURL, s.AIManagedModelSHA = "https://x.test/m.gguf", "zzz" },
+		"ai managed http": func(s *Settings) {
+			s.AIManagedModelURL, s.AIManagedModelSHA = "http://x.test/m.gguf", strings.Repeat("a", 64)
+		},
 	} {
 		s := DefaultSettings()
 		mut(&s)

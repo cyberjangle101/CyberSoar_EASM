@@ -60,7 +60,8 @@ type Engine struct {
 	lastUpdate  time.Time
 	updChecking atomic.Bool
 	updates     updateBoard
-	newUpdater  func() *Updater // test seam; nil means NewUpdater
+	newUpdater  func() *Updater        // test seam; nil means NewUpdater
+	exePath     func() (string, error) // the program file an automatic update replaces (tests)
 
 	// The managed local model (llm.go), started on demand by the assistant.
 	llm localLLM

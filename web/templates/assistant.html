@@ -6,7 +6,7 @@
 {{if not .Enabled}}<div class="flash warn" role="status">No AI model is set up, so a local mode answers from the stored data only: summaries, severity or domain filters, and recent changes. {{if .IsAdmin}}Turn a model on in <a href="/settings#assistant">Settings → AI assistant</a>.{{else}}An administrator can turn one on in Settings.{{end}}</div>{{end}}
 {{if .Error}}<div class="flash bad" role="status">{{.Error}}</div>{{end}}
 <section class="card">
-  <form method="post" action="/assistant" class="stack">
+  <form method="post" action="/assistant" class="stack">{{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template, not Django: the csrf hidden field below is checked by s.auth */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Ask about your findings
       <input name="question" value="{{.Question}}" maxlength="2000" placeholder="e.g. Which high findings involve mail servers?">

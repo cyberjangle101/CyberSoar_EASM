@@ -139,6 +139,10 @@ func (s *Server) api(need int, h apiHandler) http.HandlerFunc {
 			return
 		}
 		s.clearFails(keys)
+		if !s.apiLimit.allow("tok:" + strconv.FormatInt(t.ID, 10)) {
+			apiError(w, http.StatusTooManyRequests, "this token is making requests too quickly; slow down")
+			return
+		}
 		role := t.Role
 		if roleLevel(u.Role) < roleLevel(role) {
 			role = u.Role // an account that has been demoted takes its tokens down with it

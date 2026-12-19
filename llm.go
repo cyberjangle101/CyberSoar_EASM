@@ -186,11 +186,17 @@ func (l *localLLM) ensureFiles(ctx context.Context, e *Engine) (string, string, 
 	}
 	server := filepath.Join(dir, managedServerName())
 	model := filepath.Join(dir, managedModelFile)
+	st, _ := e.store.LoadSettings()
+	modelURL, modelSHA := managedModelSource(st)
+	if modelURL == "" || modelSHA == "" {
+		return "", "", fmt.Errorf("%w (the local model is not published in this build yet; pick one under Settings or configure a model server)", errAIOff)
+	}
+	// A model left by a different setting must not be reused silently.
+	if have, _ := os.ReadFile(model + ".sha"); fileExists(model) && strings.TrimSpace(string(have)) != modelSHA {
+		_ = os.Remove(model)
+	}
 	if fileExists(server) && fileExists(model) {
 		return server, model, nil
-	}
-	if managedModelURL == "" || managedModelSHA == "" {
-		return "", "", fmt.Errorf("%w (the built-in local model is not published in this build yet; configure a model server instead)", errAIOff)
 	}
 	if !fileExists(server) {
 		u := e.updater()
@@ -207,11 +213,23 @@ func (l *localLLM) ensureFiles(ctx context.Context, e *Engine) (string, string, 
 		}
 	}
 	if !fileExists(model) {
-		if err := downloadPinned(ctx, managedModelURL, managedModelSHA, model, managedModelLimit); err != nil {
+		if err := downloadPinned(ctx, modelURL, modelSHA, model, managedModelLimit); err != nil {
 			return "", "", fmt.Errorf("downloading the local model: %w", err)
+		}
+		if err := writeFileAtomic(model+".sha", []byte(modelSHA+"\n")); err != nil {
+			return "", "", err
 		}
 	}
 	return server, model, nil
+}
+
+// managedModelSource is the model to download: the administrator's choice when
+// set, else the one this build pins.
+func managedModelSource(st Settings) (modelURL, sha string) {
+	if st.AIManagedModelURL != "" {
+		return st.AIManagedModelURL, st.AIManagedModelSHA
+	}
+	return managedModelURL, managedModelSHA
 }
 
 // extractRuntime unpacks the runtime executable from the release zip. The zip is

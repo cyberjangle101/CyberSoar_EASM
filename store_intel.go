@@ -85,6 +85,7 @@ func (s *Store) ShotsForIP(ip, host string) ([]WebShotRef, error) {
 		if err := rows.Scan(&r.Host, &r.Port, &r.Taken, &r.Scheme); err != nil {
 			return nil, err
 		}
+		r.Versions = s.GetShotHistory(r.Host, r.Port)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -94,6 +95,7 @@ func (s *Store) ShotsForIP(ip, host string) ([]WebShotRef, error) {
 type WebShotRef struct {
 	Host, Taken, Scheme string
 	Port                int
+	Versions            []ShotVersion // earlier shots of the same page
 }
 
 // UpsertService records an open port and reports whether (ip, port, transport) was

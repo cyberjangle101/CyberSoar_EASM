@@ -271,6 +271,7 @@ type SourcesCfg struct {
 	SubdomainCenter Toggle // names from api.subdomain.center
 	CommonCrawl     Toggle // hosts in the Common Crawl web index
 	RapidDNS        Toggle // names from the RapidDNS page (HTML; off by default)
+	ThreatMiner     Toggle // names from ThreatMiner passive DNS
 	UserAgent       string
 }
 

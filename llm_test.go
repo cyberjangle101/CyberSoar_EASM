@@ -135,6 +135,16 @@ func TestDownloadPinnedVerifiesChecksum(t *testing.T) {
 	}
 }
 
+func TestManagedModelSourcePrefersTheSetting(t *testing.T) {
+	if u, _ := managedModelSource(Settings{}); u != managedModelURL {
+		t.Errorf("without a setting the pinned model must be used, got %q", u)
+	}
+	st := Settings{AIManagedModelURL: "https://m.example/model.gguf", AIManagedModelSHA: strings.Repeat("a", 64)}
+	if u, sha := managedModelSource(st); u != st.AIManagedModelURL || sha != st.AIManagedModelSHA {
+		t.Errorf("the administrator's model must win: %q %q", u, sha)
+	}
+}
+
 func TestExtractRuntime(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
