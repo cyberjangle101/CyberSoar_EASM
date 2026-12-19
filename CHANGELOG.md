@@ -4,6 +4,13 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
+**v1.9.22 (security review fixes, dependency updates):**
+
+* **Hardened after a full security review.** The screenshot browser can now only reach the exact host and address being shown (it goes through a private proxy, and it no longer inherits the agent's secrets in its environment). Changing two-factor settings asks for the current password again, and an administrator resetting someone's two-factor must enter their own password. Directory sign-in fails closed when a role cannot be synced, and a role change ends the old sessions. Deleting a domain, a user or an alert channel is complete and atomic (a deleted user's guide preference and API tokens, and a channel's ticket cache, no longer linger), and a domain whose scan is running refuses deletion. An API token whose expiry date cannot be read is refused instead of never expiring. Several smaller input-validation, audit-log and file-writing fixes across the web interface, backup and alerting.
+* **Backups.** An error while taking a snapshot can no longer print the database key into the log; the archive's recorded size and checksum are both verified before restoring; and restoring over an existing installation keeps an uploaded TLS certificate unless `-force` is given.
+* **Alert channels.** A cleartext `http://` address is only accepted for loopback or private-network hosts (the address often carries a secret), Microsoft Teams text can no longer forge links or formatting, a syslog message can never contain a line break, and an invalid recipient address is reported instead of silently dropped.
+* **Dependencies and toolchain.** golang.org/x/net 0.65, x/crypto 0.62, x/sys 0.51, x/term 0.49, miekg/dns 1.1.74, ncruces/go-sqlite3 0.38.2 and the Go toolchain 1.27.5; `govulncheck` and `osv-scanner` now report nothing.
+
 **v1.9.21 (bulk dismissal of findings, findings on phones, follow-system theme):**
 
 * **Dismiss many findings at once.** The findings page has a tick box on each finding and an action bar above the list: *Accept risk* (one reason and optional review date for all of them) or *Reopen*, for up to 500 at a time. A new *Type* filter lists one kind of finding (for example every *A look-alike of your domain is registered*), and *Tick all* selects just those. Findings not in the right state are skipped and counted, each change is in the audit log as its own entry, and viewers do not see the controls. Once a type has nothing left, the filter stays chosen and lists nothing, so *Tick all* cannot reach other findings.
