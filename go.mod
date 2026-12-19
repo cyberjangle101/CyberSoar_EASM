@@ -10,7 +10,7 @@ require (
 	github.com/go-pdf/fpdf v0.9.0
 	github.com/kardianos/service v1.3.0
 	github.com/miekg/dns v1.1.74
-	github.com/ncruces/go-sqlite3 v0.38.2
+	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
@@ -22,7 +22,7 @@ require (
 require (
 	github.com/Azure/go-ntlmssp v0.1.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
+	github.com/ncruces/go-sqlite3-wasm/v6 v6.8.35500 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
