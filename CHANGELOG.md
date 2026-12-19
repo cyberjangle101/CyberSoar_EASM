@@ -4,6 +4,21 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
+**v1.9.23 (a built-in AI assistant, Prometheus metrics, sessions that survive a restart, four new free discovery sources):**
+
+* **An assistant inside the console.** The new Assistant page answers questions about your findings and assets in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). It works with any OpenAI-compatible model server — a local Ollama needs no key, a hosted one uses a key stored encrypted — and it is strictly read-only: the model can search and summarise, but nothing it reads (banners, page titles, hostile text in scanned data) can ever make it start a scan or change anything. With no model at all, simple questions are still answered locally from the stored data, and "run a small model locally" mode downloads a verified model into the agent's data folder, so there is nothing for the user to install.
+* **Metrics for monitoring the agent itself.** `/metrics` (Prometheus text, with a session or an API token) exports connector health and data counts, so the agent can be watched in the same dashboards it feeds.
+* **Sign-in survives a restart.** Sessions are kept in the encrypted database — stored only as hashes — and re-checked against the account on the way back in. A restart no longer signs everyone out; sign-out and disabled accounts still cut a session off at once.
+* **Four new free sub-domain sources, no keys:** Subdomain Center, the Common Crawl web index (up to 10,000 archived URLs per scan), ThreatMiner passive DNS, and optionally RapidDNS (off by default: its page is HTML and may change shape).
+* **Backups are verified after writing**, so a bad disk is caught now, not at restore time; restoring never silently overwrites an uploaded TLS certificate.
+* **Automatic updates, on request.** A new setting lets the daily check install a newer release by itself: a backup is taken first, the download is verified against the release's signed checksums, and the new version runs from the next start (the old one stays for `easm-agent -rollback`). Off by default.
+* **Screenshot history.** Each page's last five screenshots are kept (the evidence page links to the earlier ones) instead of only the newest, so "what changed visually" is answerable.
+* **Findings under nested monitored domains** (example.com and sub.example.com both monitored) are attributed to the most specific domain, so deleting the parent keeps what the child still covers.
+* **Exploitation context in the report:** CVE findings now show FIRST EPSS scores and CISA Known Exploited Vulnerabilities dates, from data the agent already collects.
+* **Per-token API rate limits** (10 requests a second, bursts of 120) so one runaway token cannot monopolise the agent; other tokens are unaffected.
+* **Accessibility:** the active menu item is announced to screen readers, every interactive element keeps a visible keyboard focus ring, and the skip-to-content link lands on a focusable target.
+* **Faster pages under load:** the web interface reads through a second database connection while a scan writes, so a long scan no longer queues page loads behind it.
+
 **v1.9.22 (security review fixes, dependency updates):**
 
 * **Hardened after a full security review.** The screenshot browser can now only reach the exact host and address being shown (it goes through a private proxy, and it no longer inherits the agent's secrets in its environment). Changing two-factor settings asks for the current password again, and an administrator resetting someone's two-factor must enter their own password. Directory sign-in fails closed when a role cannot be synced, and a role change ends the old sessions. Deleting a domain, a user or an alert channel is complete and atomic (a deleted user's guide preference and API tokens, and a channel's ticket cache, no longer linger), and a domain whose scan is running refuses deletion. An API token whose expiry date cannot be read is refused instead of never expiring. Several smaller input-validation, audit-log and file-writing fixes across the web interface, backup and alerting.
