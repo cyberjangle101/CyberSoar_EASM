@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -307,9 +308,12 @@ func (s *Settings) Normalize() error {
 		if _, _, err := net.SplitHostPort(r); err != nil {
 			r = net.JoinHostPort(strings.Trim(r, "[]"), "53")
 		}
-		host, _, err := net.SplitHostPort(r)
+		host, port, err := net.SplitHostPort(r)
 		if err != nil || net.ParseIP(host) == nil {
 			return fmt.Errorf("DNS resolver %q must be an IP address (optionally with :port)", r)
+		}
+		if p, perr := strconv.Atoi(port); perr != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("DNS resolver %q: the port must be a number between 1 and 65535", r)
 		}
 		res = append(res, r)
 	}

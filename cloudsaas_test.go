@@ -2,8 +2,17 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// DeleteTarget removes per-domain state by the ":<domain>" meta-key suffix, so a
+// cloud inventory key that does not end that way would survive a domain delete.
+func TestCloudInventoryKeyEndsWithDomain(t *testing.T) {
+	if k := cloudInvKey("example.test"); !strings.HasSuffix(k, ":example.test") {
+		t.Fatalf("cloudInvKey = %q, does not end in :<domain>", k)
+	}
+}
 
 func TestDetectCloud(t *testing.T) {
 	res := map[string]*HostResult{

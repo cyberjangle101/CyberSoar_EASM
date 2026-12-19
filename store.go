@@ -456,6 +456,9 @@ func (s *Store) UpdateTarget(t *Target) error {
 	return err
 }
 
+// ErrTargetRunning is returned when a target cannot be deleted because a scan is still running.
+var ErrTargetRunning = errors.New("a scan is running for this target")
+
 // DeleteTarget removes a domain and everything stored about it.
 func (s *Store) DeleteTarget(id int64) error {
 	t, err := s.GetTarget(id)
@@ -467,6 +470,13 @@ func (s *Store) DeleteTarget(id int64) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var lastStatus string
+	if err := tx.QueryRow(`SELECT last_status FROM targets WHERE id=?`, id).Scan(&lastStatus); err != nil {
+		return err
+	}
+	if lastStatus == "running" {
+		return ErrTargetRunning
+	}
 	// Everything keyed by the root domain. Screenshots and web services are keyed by host,
 	// so they are removed before the rows that name those hosts.
 	for _, q := range []string{
@@ -490,7 +500,10 @@ func (s *Store) DeleteTarget(id int64) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM meta WHERE k=? OR k LIKE ?`, "baselined:"+t.Domain, "%:"+t.Domain); err != nil {
+	// Meta keys end in ":<domain>". Compare the exact suffix instead of LIKE so "_" and "%"
+	// in a domain name cannot match another domain's keys.
+	suffix := ":" + t.Domain
+	if _, err := tx.Exec(`DELETE FROM meta WHERE k=? OR substr(k, -length(?)) = ?`, "baselined:"+t.Domain, suffix, suffix); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM targets WHERE id=?`, id); err != nil {
@@ -744,10 +757,27 @@ func (s *Store) CountAdmins() (int, error) {
 	return n, err
 }
 
-// DeleteUser removes an account.
+// DeleteUser removes an account and per-user settings.
 func (s *Store) DeleteUser(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM users WHERE id=?`, id)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var username string
+	if err := tx.QueryRow(`SELECT username FROM users WHERE id=?`, id).Scan(&username); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM users WHERE id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM meta WHERE k=?`, "guide_hidden:"+username); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM api_tokens WHERE owner_id=?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetPassword replaces an account's password hash (sealed).
@@ -1037,6 +1067,20 @@ func (s *Store) SetFindingVerification(id int64, state, banner, by string) error
 	_, err := s.db.Exec(`UPDATE findings SET verify_state=?, verify_banner=?, verify_at=?, verify_by=? WHERE id=?`,
 		state, truncate(banner, verifyBannerMax), nowUTC(), by, id)
 	return err
+}
+
+// GetFinding returns one finding by id.
+func (s *Store) GetFinding(id int64) (*Finding, error) {
+	var f Finding
+	err := s.db.QueryRow(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE id=?`, id).
+		Scan(&f.ID, &f.Key, &f.Root, &f.Kind, &f.Severity, &f.Host, &f.Detail, &f.Status, &f.FirstSeen, &f.LastSeen, &f.Source,
+			&f.AckReason, &f.AckBy, &f.AckAt, &f.AckUntil, &f.ScanSev, &f.SevOverride, &f.SevReason, &f.SevBy,
+			&f.VerifyState, &f.VerifyBanner, &f.VerifyAt, &f.VerifyBy,
+			&f.Trust, &f.TrustSources, &f.ConfirmBy, &f.ConfirmAt, &f.ConfirmNote)
+	if err != nil {
+		return nil, err
+	}
+	return &f, nil
 }
 
 // SetFindingStatus acknowledges, reopens or resolves a finding.

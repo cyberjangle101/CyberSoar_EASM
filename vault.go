@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -307,12 +308,34 @@ func UnprotectKeyFile(path string) error {
 }
 
 // writeFileAtomic replaces path via a temp file so a crash can never leave a half-written key.
+// writeFileMu serialises atomic writers: on Windows a rename fails while another
+// handle is replacing the same destination, so writers must not overlap.
+var writeFileMu sync.Mutex
+
 func writeFileAtomic(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	writeFileMu.Lock()
+	defer writeFileMu.Unlock()
+	// A random sibling name (not a fixed ".tmp") so two processes cannot overwrite
+	// each other's temporary file between the write and the rename.
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // Seal encrypts a secret with AES-256-GCM and a random nonce, returning base64.

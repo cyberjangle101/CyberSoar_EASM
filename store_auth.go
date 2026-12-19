@@ -233,7 +233,12 @@ func (s *Store) TokenByPlain(plain string) (*APIToken, *User, error) {
 		return nil, nil, errors.New("token revoked")
 	}
 	if t.Expires != "" {
-		if e, perr := time.Parse("2006-01-02", t.Expires); perr == nil && !time.Now().UTC().Before(e.AddDate(0, 0, 1)) {
+		e, perr := time.Parse("2006-01-02", t.Expires)
+		if perr != nil {
+			// A date that cannot be read must not turn into "never expires".
+			return nil, nil, errors.New("token expiry date is invalid")
+		}
+		if !time.Now().UTC().Before(e.AddDate(0, 0, 1)) {
 			return nil, nil, errors.New("token expired")
 		}
 	}

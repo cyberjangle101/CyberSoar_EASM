@@ -111,6 +111,19 @@ func TestResolveListen(t *testing.T) {
 	}
 }
 
+func TestValidSavedListen(t *testing.T) {
+	for _, good := range []string{"127.0.0.1:8080", "0.0.0.0:443", "[::1]:9000", "10.0.0.5:80"} {
+		if !validSavedListen(good) {
+			t.Errorf("validSavedListen(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:65536", "127.0.0.1:abc", "eth0:8080", "example.test:8080", "::1:9000", "0.0.0.0:80 extra"} {
+		if validSavedListen(bad) {
+			t.Errorf("validSavedListen(%q) = true, want false", bad)
+		}
+	}
+}
+
 func TestAllowedHostsFollowTheListenAddress(t *testing.T) {
 	if m := buildAllowedHosts("127.0.0.1:8080", nil); !m["localhost"] || !m["127.0.0.1"] {
 		t.Error("loopback must allow localhost names")

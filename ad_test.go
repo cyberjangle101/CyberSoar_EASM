@@ -235,12 +235,16 @@ func TestADGroupChangesFollowOnNextSignIn(t *testing.T) {
 	if l.role("bob") != RoleAnalyst {
 		t.Fatal("setup")
 	}
-	// promoted in the directory
+	// promoted in the directory; the old session must not keep the old role
+	oldBob := l.mustLogin("bob", "bob-pw-2")
 	admins := "CN=EASM Admins,OU=Groups," + l.dc.baseDN
 	l.dc.set(func() { l.dc.users[strings.ToLower("CN=bob,OU=People,"+l.dc.baseDN)].MemberOf = []string{admins} })
 	l.mustLogin("bob", "bob-pw-2")
 	if l.role("bob") != RoleAdmin {
 		t.Errorf("promotion not applied: %s", l.role("bob"))
+	}
+	if c, _, r := oldBob.get("/settings"); c != 303 || loc(r) != "/login" {
+		t.Errorf("old session survived a directory role change: %d %s", c, loc(r))
 	}
 	// removed from every group: cannot sign in any more
 	l.dc.set(func() { l.dc.users[strings.ToLower("CN=bob,OU=People,"+l.dc.baseDN)].MemberOf = nil })
@@ -403,8 +407,22 @@ func TestADSettingsPage(t *testing.T) {
 	if _, body, _ := l.admin.get("/settings/ad"); !strings.Contains(body, "none of the mapped groups") {
 		t.Error("person test result missing")
 	}
-	// removing the saved password disables connecting
+	// removing the saved password needs directory sign-in turned off, and cannot be mixed with a new one
 	l.admin.post("/settings/ad", func() url.Values { v := form(); v.Set("bind_password_clear", "on"); return v }())
+	if !l.eng.HasSecret(secretADBind) {
+		t.Error("password cleared while directory sign-in was still enabled")
+	}
+	l.admin.post("/settings/ad", func() url.Values {
+		v := form()
+		v.Set("enabled", "")
+		v.Set("bind_password", "new-secret-pw")
+		v.Set("bind_password_clear", "on")
+		return v
+	}())
+	if !l.eng.HasSecret(secretADBind) {
+		t.Error("password cleared despite a replacement password being entered")
+	}
+	l.admin.post("/settings/ad", func() url.Values { v := form(); v.Set("enabled", ""); v.Set("bind_password_clear", "on"); return v }())
 	if l.eng.HasSecret(secretADBind) {
 		t.Error("password not cleared")
 	}

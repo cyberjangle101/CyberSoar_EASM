@@ -1,16 +1,46 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+// Two writers racing on one path must never see each other's temporary file.
+func TestWriteFileAtomicIsSafeUnderConcurrency(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sealed")
+	var wg sync.WaitGroup
+	errs := make(chan error, 32)
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := writeFileAtomic(path, []byte(fmt.Sprintf("value-%d", i))); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || !strings.HasPrefix(string(b), "value-") {
+		t.Fatalf("final content wrong: %q %v", b, err)
+	}
+	if left, _ := filepath.Glob(path + ".tmp-*"); len(left) != 0 {
+		t.Errorf("temporary files left behind: %v", left)
+	}
+}
 
 // The first admin survives a restart, is stored encrypted, and API keys are never plaintext on disk.
 func TestUserAndSecretsPersistEncrypted(t *testing.T) {

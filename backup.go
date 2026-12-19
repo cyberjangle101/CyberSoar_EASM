@@ -39,6 +39,8 @@ const (
 	manifestName     = "manifest.json"
 	maxBackupKeep    = 365
 	defaultBackupKep = 7
+	// A certificate chain or sealed key is a few kilobytes; anything bigger is not one.
+	maxRestoreExtra = 1 << 20
 )
 
 // BackupManifest describes the snapshot inside a backup file.
@@ -103,9 +105,7 @@ func (s *Store) SaveBackupConfig(c BackupConfig) error {
 
 // snapshotDB writes a consistent, still-encrypted copy of the live database to dest.
 func (s *Store) snapshotDB(dest string, key []byte) error {
-	removeDB(dest)
-	if _, err := s.db.Exec("VACUUM INTO ?", fileURI(dest)+"&hexkey="+hex.EncodeToString(key)); err != nil {
-		removeDB(dest)
+	if err := vacuumIntoEncrypted(s.db, dest, key); err != nil {
 		return fmt.Errorf("snapshot: %w", err)
 	}
 	return nil
@@ -297,7 +297,7 @@ func RestoreBackup(zipPath, dataDir string, force bool, now time.Time) ([]string
 		return nil, fmt.Errorf("backup format %d is not supported by this version", m.Format)
 	}
 	// Verify the snapshot before touching anything.
-	if err := verifyZipFile(files["easm.db"], m.DBSHA256); err != nil {
+	if err := verifyZipFile(files["easm.db"], m.DBSHA256, m.DBBytes); err != nil {
 		return nil, fmt.Errorf("the backup is damaged: %w", err)
 	}
 	if err := prepareDataDir(dataDir); err != nil {
@@ -321,22 +321,42 @@ func RestoreBackup(zipPath, dataDir string, force bool, now time.Time) ([]string
 		_ = os.Remove(dbPath + "-journal")
 		done = append(done, "kept the previous database as easm.db.before-restore-"+stamp)
 	}
-	if err := extractZipFile(files["easm.db"], dbPath); err != nil {
+	if err := extractZipFile(files["easm.db"], dbPath, m.DBBytes); err != nil {
 		return nil, err
 	}
 	done = append(done, "restored easm.db")
-	for _, n := range []string{customCertFile, customKeyFile} {
-		if f := files[n]; f != nil {
-			if err := extractZipFile(f, filepath.Join(dataDir, n)); err != nil {
-				return done, err
+	// The uploaded certificate pair is only replaced when the operator asked for it;
+	// an existing pair is kept aside, never silently clobbered.
+	if files[customCertFile] != nil || files[customKeyFile] != nil {
+		haveCert := fileExists(filepath.Join(dataDir, customCertFile)) || fileExists(filepath.Join(dataDir, customKeyFile))
+		if haveCert && !force {
+			done = append(done, "kept the existing uploaded certificate; the backup also holds one (use -force to replace it)")
+		} else {
+			if haveCert {
+				for _, n := range []string{customCertFile, customKeyFile} {
+					p := filepath.Join(dataDir, n)
+					if fileExists(p) {
+						if err := os.Rename(p, p+".before-restore-"+stamp); err != nil {
+							return done, err
+						}
+					}
+				}
+				done = append(done, "kept the previous uploaded certificate as custom.*.before-restore-"+stamp)
 			}
-			done = append(done, "restored "+n)
+			for _, n := range []string{customCertFile, customKeyFile} {
+				if f := files[n]; f != nil {
+					if err := extractZipFile(f, filepath.Join(dataDir, n), maxRestoreExtra); err != nil {
+						return done, err
+					}
+					done = append(done, "restored "+n)
+				}
+			}
 		}
 	}
 	if f := files["easm.key"]; f != nil {
 		switch {
 		case !keyExists:
-			if err := extractZipFile(f, keyPath); err != nil {
+			if err := extractZipFile(f, keyPath, maxRestoreExtra); err != nil {
 				return done, err
 			}
 			done = append(done, "restored easm.key (passphrase-protected)")
@@ -344,7 +364,7 @@ func RestoreBackup(zipPath, dataDir string, force bool, now time.Time) ([]string
 			if err := os.Rename(keyPath, keyPath+".before-restore-"+stamp); err != nil {
 				return done, err
 			}
-			if err := extractZipFile(f, keyPath); err != nil {
+			if err := extractZipFile(f, keyPath, maxRestoreExtra); err != nil {
 				return done, err
 			}
 			done = append(done, "replaced easm.key with the one from the backup (the old one is easm.key.before-restore-"+stamp+")")
@@ -366,15 +386,25 @@ func readZipJSON(f *zip.File, v any) error {
 	return json.NewDecoder(io.LimitReader(rc, 1<<20)).Decode(v)
 }
 
-func verifyZipFile(f *zip.File, wantSHA string) error {
+// verifyZipFile checks the snapshot's checksum and that it is exactly the size the
+// manifest recorded, before anything is written.
+func verifyZipFile(f *zip.File, wantSHA string, wantBytes int64) error {
+	limit := int64(f.UncompressedSize64)
+	if wantBytes <= 0 || limit != wantBytes {
+		return errors.New("the snapshot size does not match the manifest")
+	}
 	rc, err := f.Open()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rc.Close() }()
 	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(rc, int64(f.UncompressedSize64)+1)); err != nil { //nolint:gosec // G110: bounded by the size the archive declares
+	n, err := io.Copy(h, io.LimitReader(rc, limit+1)) //nolint:gosec // G110: bounded by the size the archive declares and the manifest recorded
+	if err != nil {
 		return err
+	}
+	if n != limit {
+		return errors.New("the snapshot is shorter than the archive claims")
 	}
 	if hex.EncodeToString(h.Sum(nil)) != wantSHA {
 		return errors.New("the checksum of easm.db does not match the manifest")
@@ -382,8 +412,13 @@ func verifyZipFile(f *zip.File, wantSHA string) error {
 	return nil
 }
 
-// extractZipFile writes one archive member to dst (a fixed, trusted path, never taken from the archive).
-func extractZipFile(f *zip.File, dst string) error {
+// extractZipFile writes one archive member to dst (a fixed, trusted path, never taken
+// from the archive) and never more than limit bytes, so a damaged or lying archive
+// cannot fill the disk.
+func extractZipFile(f *zip.File, dst string, limit int64) error {
+	if limit <= 0 || int64(f.UncompressedSize64) > limit {
+		return fmt.Errorf("%s is larger than expected (at most %d bytes)", f.Name, limit)
+	}
 	rc, err := f.Open()
 	if err != nil {
 		return err
@@ -393,8 +428,13 @@ func extractZipFile(f *zip.File, dst string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, rc); err != nil { //nolint:gosec // G110: the archive is the administrator's own backup, size is bounded by the disk
+	n, err := io.Copy(out, io.LimitReader(rc, limit+1))
+	if err == nil && n > limit {
+		err = fmt.Errorf("%s expands beyond the size it declares", f.Name)
+	}
+	if err != nil {
 		_ = out.Close()
+		_ = os.Remove(dst)
 		return err
 	}
 	return out.Close()
