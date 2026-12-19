@@ -37,6 +37,14 @@
 <section class="card">
   {{if .Enforced}}<p class="flash warn">Your administrator requires two-factor sign-in. Finish this to continue.</p>{{end}}
   <h2>Set up</h2>
+  {{if .NeedBegin}}
+  <p>Confirm your current password before setting up two-factor sign-in. This keeps someone with an open session from taking over your account.</p>
+  <form method="post" action="/account/2fa/begin" class="settings"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Your current password <input type="password" name="current" autocomplete="current-password" required></label>
+    <div class="actions"><button class="btn primary" type="submit">Continue</button></div>
+  </form>
+  {{else}}
   <ol>
     <li>Install an authenticator app (any that supports time-based codes).</li>
     <li>Scan this picture with it, or type the key in by hand.</li>
@@ -46,9 +54,13 @@
   <p>Key: <strong class="mono">{{.Secret}}</strong></p>
   <form method="post" action="/account/2fa/enable" class="settings"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Code from the app <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10" autofocus></label>
+    <div class="grid">
+      <label>Your current password <input type="password" name="current" autocomplete="current-password" required></label>
+      <label>Code from the app <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10"></label>
+    </div>
     <div class="actions"><button class="btn primary" type="submit">Turn on</button></div>
   </form>
+  {{end}}
 </section>
 {{end}}
 {{end}}

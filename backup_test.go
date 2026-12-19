@@ -3,6 +3,8 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/url"
 	"os"
@@ -25,6 +27,19 @@ func readZip(t *testing.T, b []byte) map[string][]byte {
 		_ = rc.Close()
 	}
 	return out
+}
+
+func TestSnapshotErrorDoesNotExposeKey(t *testing.T) {
+	h := newHarness(t)
+	dest := filepath.Join(t.TempDir(), "missing", "snapshot.db")
+	err := h.store.snapshotDB(dest, h.vault.DBKey())
+	if err == nil {
+		t.Fatal("snapshot into a missing folder succeeded")
+	}
+	hexKey := hex.EncodeToString(h.vault.DBKey())
+	if strings.Contains(err.Error(), hexKey) || strings.Contains(strings.ToLower(err.Error()), "hexkey") {
+		t.Fatalf("snapshot error exposes the database key: %v", err)
+	}
 }
 
 func TestBackupRoundTrip(t *testing.T) {
@@ -170,6 +185,95 @@ func TestRestoreSafety(t *testing.T) {
 	_ = os.WriteFile(np, []byte("hello"), 0o600)
 	if _, err := RestoreBackup(np, t.TempDir(), false, time.Now()); err == nil {
 		t.Error("garbage accepted")
+	}
+}
+
+func TestRestoreKeepsExistingCustomCertAndChecksSizes(t *testing.T) {
+	h := newHarness(t)
+	// a backup that also carries an uploaded certificate pair
+	if err := os.WriteFile(filepath.Join(h.dir, customCertFile), []byte("-----BEGIN CERTIFICATE-----\nfake chain\n-----END CERTIFICATE-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.dir, customKeyFile), []byte("sealed-key-blob\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := WriteBackup(h.store, h.vault, h.dir, false, &buf, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	files := readZip(t, buf.Bytes())
+	if files[customCertFile] == nil || files[customKeyFile] == nil {
+		t.Fatal("certificate pair missing from the backup")
+	}
+	zp := filepath.Join(t.TempDir(), "b.zip")
+	_ = os.WriteFile(zp, buf.Bytes(), 0o600)
+
+	// an existing pair is kept unless the operator passes -force
+	dst := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dst, customCertFile), []byte("current cert"), 0o600)
+	_ = os.WriteFile(filepath.Join(dst, customKeyFile), []byte("current sealed key"), 0o600)
+	done, err := RestoreBackup(zp, dst, false, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dst, customCertFile)); string(b) != "current cert" {
+		t.Error("existing certificate was clobbered without -force")
+	}
+	if !strings.Contains(strings.Join(done, "|"), "kept the existing uploaded certificate") {
+		t.Errorf("preservation not reported: %v", done)
+	}
+
+	// with -force the old pair is kept aside and the backup's pair is restored
+	if _, err := RestoreBackup(zp, dst, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dst, customCertFile)); !bytes.Contains(b, []byte("BEGIN CERTIFICATE")) {
+		t.Error("backup certificate not restored with -force")
+	}
+	kept, _ := filepath.Glob(filepath.Join(dst, customCertFile+".before-restore-*"))
+	if len(kept) != 1 {
+		t.Errorf("previous certificate not kept aside: %v", kept)
+	}
+
+	// a manifest whose recorded snapshot size does not match the member is refused
+	var mm BackupManifest
+	if err := json.Unmarshal(files[manifestName], &mm); err != nil {
+		t.Fatal(err)
+	}
+	mm.DBBytes++
+	var lie bytes.Buffer
+	zw := zip.NewWriter(&lie)
+	w, _ := zw.Create(manifestName)
+	mj, _ := json.Marshal(mm)
+	_, _ = w.Write(mj)
+	w, _ = zw.Create("easm.db")
+	_, _ = w.Write(files["easm.db"])
+	_ = zw.Close()
+	tp := filepath.Join(t.TempDir(), "lie.zip")
+	_ = os.WriteFile(tp, lie.Bytes(), 0o600)
+	if _, err := RestoreBackup(tp, t.TempDir(), false, time.Now()); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Fatalf("a lying snapshot size was accepted: %v", err)
+	}
+
+	// an oversized certificate member is refused before it is written
+	var big bytes.Buffer
+	zw = zip.NewWriter(&big)
+	w, _ = zw.Create(manifestName)
+	_, _ = w.Write(files[manifestName])
+	w, _ = zw.Create("easm.db")
+	_, _ = w.Write(files["easm.db"])
+	w, _ = zw.Create(customCertFile)
+	blob := bytes.Repeat([]byte("x"), maxRestoreExtra+1)
+	_, _ = w.Write(blob)
+	_ = zw.Close()
+	bp := filepath.Join(t.TempDir(), "big.zip")
+	_ = os.WriteFile(bp, big.Bytes(), 0o600)
+	fresh := t.TempDir()
+	if _, err := RestoreBackup(bp, fresh, false, time.Now()); err == nil || !strings.Contains(err.Error(), "larger than expected") {
+		t.Fatalf("an oversized member was accepted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(fresh, customCertFile)); err == nil {
+		t.Error("the oversized member was written despite being refused")
 	}
 }
 

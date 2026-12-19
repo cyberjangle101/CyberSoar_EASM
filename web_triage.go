@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -47,17 +49,14 @@ func back(w http.ResponseWriter, r *http.Request) {
 
 // findingFromPath loads the finding named in the URL, or writes a 404.
 func (s *Server) findingFromPath(w http.ResponseWriter, r *http.Request, sess *Session) (*Finding, bool) {
-	id, ok := pathID(r)
-	if ok {
-		all, err := s.store.ListFindings("", "")
-		if err != nil {
+	if id, ok := pathID(r); ok {
+		f, err := s.store.GetFinding(id)
+		if err == nil {
+			return f, true
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
 			s.serverError(w, r, sess, err)
 			return nil, false
-		}
-		for i := range all {
-			if all[i].ID == id {
-				return &all[i], true
-			}
 		}
 	}
 	s.renderError(w, r, sess, http.StatusNotFound, "Not found", "")

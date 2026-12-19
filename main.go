@@ -94,11 +94,10 @@ func (p *program) Start(service.Service) error {
 	}
 
 	// An address chosen in the web interface is used unless the command line or config file fixed one.
+	// A saved value that is not a plain IP:port (corrupted or hand-edited) falls back to the default.
 	if !p.boot.ListenExplicit {
-		if v, ok, _ := store.getMeta(metaListen); ok && v != "" {
-			if _, _, perr := net.SplitHostPort(v); perr == nil {
-				p.boot.Listen = v
-			}
+		if v, ok, _ := store.getMeta(metaListen); ok && validSavedListen(v) {
+			p.boot.Listen = v
 		}
 	}
 

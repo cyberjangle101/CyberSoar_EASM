@@ -71,18 +71,35 @@ func TestTwoFactorFlow(t *testing.T) {
 	admin := e.signedIn("boss", RoleAdmin)
 
 	_, body, _ := b.get("/account/2fa")
+	if strings.Contains(body, `src="data:image/png;base64,`) || strings.Contains(body, "Key: <strong") {
+		t.Fatalf("setup key shown before password confirmation:\n%s", body)
+	}
+	if !strings.Contains(body, `action="/account/2fa/begin"`) {
+		t.Fatalf("setup page lacks the password confirmation step:\n%s", body)
+	}
+	b.post("/account/2fa/begin", url.Values{"current": {"wrong"}})
+	_, body, _ = b.get("/account/2fa")
+	if strings.Contains(body, "Key: <strong") {
+		t.Fatalf("setup key shown after wrong password:\n%s", body)
+	}
+	b.post("/account/2fa/begin", url.Values{"current": {"correct horse battery"}})
+	_, body, _ = b.get("/account/2fa")
 	m := regexp.MustCompile(`Key: <strong class="mono">([A-Z2-7 ]+)</strong>`).FindStringSubmatch(body)
 	if m == nil || !strings.Contains(body, `src="data:image/png;base64,`) {
 		t.Fatalf("setup page lacks the key or QR:\n%s", body)
 	}
 	secret := strings.ReplaceAll(m[1], " ", "")
 
-	b.post("/account/2fa/enable", url.Values{"code": {"000000"}})
+	b.post("/account/2fa/enable", url.Values{"current": {"correct horse battery"}, "code": {"000000"}})
 	if u, _ := e.store.FindUserFold("tina"); u.TOTPOn {
 		t.Fatal("enabled with a wrong code")
 	}
 	enrolCode := codeNow(t, secret)
-	b.post("/account/2fa/enable", url.Values{"code": {enrolCode}})
+	b.post("/account/2fa/enable", url.Values{"current": {"wrong"}, "code": {enrolCode}})
+	if u, _ := e.store.FindUserFold("tina"); u.TOTPOn {
+		t.Fatal("enabled without the current password")
+	}
+	b.post("/account/2fa/enable", url.Values{"current": {"correct horse battery"}, "code": {enrolCode}})
 	u, _ := e.store.FindUserFold("tina")
 	if !u.TOTPOn || u.TOTPSecret != secret {
 		t.Fatal("not enabled")
@@ -143,10 +160,21 @@ func TestTwoFactorFlow(t *testing.T) {
 		t.Fatal("disabled without proof")
 	}
 
-	// administrator reset
+	// administrator reset needs the administrator's own password
 	admin.post("/users/"+itoa(u.ID)+"/reset2fa", url.Values{})
+	if u, _ := e.store.FindUserFold("tina"); !u.TOTPOn {
+		t.Fatal("reset without the administrator password cleared two-factor")
+	}
+	admin.post("/users/"+itoa(u.ID)+"/reset2fa", url.Values{"admin_password": {"wrong"}})
+	if u, _ := e.store.FindUserFold("tina"); !u.TOTPOn {
+		t.Fatal("reset with a wrong administrator password cleared two-factor")
+	}
+	admin.post("/users/"+itoa(u.ID)+"/reset2fa", url.Values{"admin_password": {"correct horse battery"}})
 	if u, _ := e.store.FindUserFold("tina"); u.TOTPOn || u.TOTPSecret != "" {
 		t.Fatal("reset did not clear two-factor")
+	}
+	if c, _, r := b.get("/findings"); c != 303 || loc(r) != "/login" {
+		t.Fatalf("existing session survived reset: %d %s", c, loc(r))
 	}
 	if c := e.browser().login("tina", "correct horse battery"); c != 303 {
 		t.Errorf("after reset the password alone should work: %d", c)
@@ -176,9 +204,10 @@ func TestTwoFactorTicketsAndEnforcement(t *testing.T) {
 	if c, _, _ := other.post("/targets", url.Values{"domain": {"x.test"}}); c != 403 {
 		t.Fatalf("POST allowed while enrolment pending: %d", c)
 	}
+	other.post("/account/2fa/begin", url.Values{"current": {"correct horse battery"}})
 	_, pg, _ := other.get("/account/2fa")
 	secret2 := strings.ReplaceAll(regexp.MustCompile(`Key: <strong class="mono">([A-Z2-7 ]+)</strong>`).FindStringSubmatch(pg)[1], " ", "")
-	other.post("/account/2fa/enable", url.Values{"code": {codeNow(t, secret2)}})
+	other.post("/account/2fa/enable", url.Values{"current": {"correct horse battery"}, "code": {codeNow(t, secret2)}})
 	if c, _, _ := other.get("/findings"); c != 200 {
 		t.Fatalf("still blocked after enrolling: %d", c)
 	}

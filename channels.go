@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -148,7 +149,32 @@ func checkHTTPURL(raw string) error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 		return errors.New("enter a full web address starting with https://")
 	}
+	if p := u.Port(); p != "" {
+		if n, perr := strconv.Atoi(p); perr != nil || n < 1 || n > 65535 {
+			return errors.New("the port in the web address is not valid")
+		}
+	}
+	if u.Scheme == "http" && !localHTTPHost(u.Hostname()) {
+		// The address carries a signature secret or an auth token: refuse to send
+		// those in cleartext to anything that is not provably on this machine or network.
+		return errors.New("cleartext http is only allowed for loopback or private addresses; use https://")
+	}
 	return nil
+}
+
+// localHTTPHost reports whether a cleartext http address stays on this machine or
+// this (private) network, where an eavesdropper is not the threat model https is for.
+func localHTTPHost(host string) bool {
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+	}
+	switch {
+	case host == "localhost" || strings.HasSuffix(host, ".localhost"):
+		return true
+	case strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".home.arpa"):
+		return true
+	}
+	return false
 }
 
 // redactURL shows where a request went without the path or query, which often carry a secret token.
@@ -235,13 +261,20 @@ func (s *Store) AddChannel(c *Channel) (int64, error) {
 	return res.LastInsertId()
 }
 
-// DeleteChannel removes a channel.
+// DeleteChannel removes a channel and its ticket cache atomically.
 func (s *Store) DeleteChannel(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM channels WHERE id=?`, id)
-	if err == nil {
-		_, err = s.db.Exec(`DELETE FROM channel_tickets WHERE channel_id=?`, id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
 	}
-	return err
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM channels WHERE id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM channel_tickets WHERE channel_id=?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetChannelEnabled turns a channel on or off. Turning it on skips what happened while it was off.
@@ -517,6 +550,12 @@ func slackEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
+// teamsEscape neutralises the markdown an Adaptive Card text block would render,
+// so a scanned host name or finding detail cannot forge links or formatting.
+func teamsEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "`", "\\`").Replace(s)
+}
+
 func slackBody(events []Event, base string) map[string]any {
 	hosts, by := groupByHost(events)
 	var sb strings.Builder
@@ -549,9 +588,9 @@ func teamsBody(events []Event, base string) map[string]any {
 	body := []map[string]any{{"type": "TextBlock", "text": fmt.Sprintf("EASM: %d new change(s)", len(events)), "weight": "Bolder", "size": "Medium", "wrap": true}}
 	n := 0
 	for _, h := range hosts {
-		t := "**" + h + "**"
+		t := "**" + teamsEscape(h) + "**"
 		if l := hostLink(base, h); l != "" {
-			t = "[" + h + "](" + l + ")"
+			t = "[" + teamsEscape(h) + "](" + l + ")"
 		}
 		body = append(body, map[string]any{"type": "TextBlock", "text": t, "wrap": true, "spacing": "Medium"})
 		for _, e := range by[h] {
@@ -559,7 +598,7 @@ func teamsBody(events []Event, base string) map[string]any {
 				break
 			}
 			body = append(body, map[string]any{"type": "TextBlock", "wrap": true, "spacing": "Small",
-				"text": fmt.Sprintf("%s **%s**: %s", strings.ToUpper(e.Severity), e.Kind, clip(e.Detail, 300))})
+				"text": fmt.Sprintf("%s **%s**: %s", strings.ToUpper(e.Severity), teamsEscape(e.Kind), teamsEscape(clip(e.Detail, 300)))})
 		}
 		if n > 30 {
 			break
@@ -579,6 +618,20 @@ func cefHeader(s string) string {
 }
 func cefExt(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "=", `\=`, "\n", `\n`, "\r", `\n`).Replace(s)
+}
+
+// syslogToken cleans a value used in the fixed syslog header: no CR/LF (an event
+// could otherwise forge extra log lines) and no spaces or NULs.
+func syslogToken(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\r', '\n', 0:
+			return -1
+		case ' ':
+			return '_'
+		}
+		return r
+	}, s)
 }
 
 // syslogLine formats one event as an RFC 5424 message with a CEF or JSON body.
@@ -602,7 +655,7 @@ func syslogLine(e Event, format, hostname string) string {
 	if ts == "" {
 		ts = nowUTC()
 	}
-	return fmt.Sprintf("<%d>1 %s %s easm-agent - %d - %s", pri, ts, strings.ReplaceAll(hostname, " ", "_"), e.ID, msg)
+	return fmt.Sprintf("<%d>1 %s %s easm-agent - %d - %s", pri, syslogToken(ts), syslogToken(hostname), e.ID, msg)
 }
 
 // Syslog is for a collector on the organisation's own network: it has no authentication of its

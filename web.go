@@ -50,10 +50,11 @@ type Session struct {
 	CSRF        string
 	Expires     time.Time
 	Flash       *Flash
-	Reveal      string   // a new API token, shown once on the account page
-	Codes       []string // new recovery codes, shown once
-	Need2FA     bool     // must enrol in two-factor before using anything else
-	PendingTOTP string   // secret being enrolled, not yet confirmed
+	Reveal      string            // a new API token, shown once on the account page
+	Codes       []string          // new recovery codes, shown once
+	Need2FA     bool              // must enrol in two-factor before using anything else
+	PendingTOTP string            // secret being enrolled, not yet confirmed
+	Stash       map[string]string // add-form values kept after a validation error
 }
 
 type failRec struct {
@@ -310,6 +311,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /search", s.auth(permView, s.search))
 	mux.HandleFunc("POST /account/password", s.auth(permView, s.accountPassword))
 	mux.HandleFunc("GET /account/2fa", s.auth(permView, s.twoFactorView))
+	mux.HandleFunc("POST /account/2fa/begin", s.auth(permView, s.twoFactorBegin))
 	mux.HandleFunc("POST /account/2fa/enable", s.auth(permView, s.twoFactorEnable))
 	mux.HandleFunc("POST /account/2fa/disable", s.auth(permView, s.twoFactorDisable))
 	mux.HandleFunc("POST /account/2fa/recovery", s.auth(permView, s.twoFactorRecovery))
@@ -429,6 +431,17 @@ func (s *Server) dropSessionsFor(userID int64) {
 	defer s.mu.Unlock()
 	for k, v := range s.sessions {
 		if v.UserID == userID {
+			delete(s.sessions, k)
+		}
+	}
+}
+
+// dropOtherSessionsFor ends every session of a user except the one making the change.
+func (s *Server) dropOtherSessionsFor(userID int64, keep *Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, v := range s.sessions {
+		if v.UserID == userID && v != keep {
 			delete(s.sessions, k)
 		}
 	}
@@ -885,21 +898,21 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, sess *Session
 	})
 }
 
-var formStash sync.Map // session CSRF -> map[string]string: re-fill the add form after a validation error
-
 func (s *Server) stashForm(sess *Session, r *http.Request) {
-	formStash.Store(sess.CSRF, map[string]string{
+	s.mu.Lock()
+	sess.Stash = map[string]string{
 		"domain": r.PostFormValue("domain"), "asns": r.PostFormValue("asns"), "keywords": r.PostFormValue("keywords"),
 		"ignore": r.PostFormValue("ignore"), "interval": r.PostFormValue("interval"), "notes": r.PostFormValue("notes"),
-	})
+	}
+	s.mu.Unlock()
 }
 
 func (s *Server) takeForm(sess *Session) (map[string]string, bool) {
-	v, ok := formStash.LoadAndDelete(sess.CSRF)
-	if !ok {
-		return nil, false
-	}
-	return v.(map[string]string), true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := sess.Stash
+	sess.Stash = nil
+	return v, v != nil
 }
 
 // targetAdd validates and stores a new domain.
@@ -1066,6 +1079,7 @@ func (s *Server) targetEdit(w http.ResponseWriter, r *http.Request, sess *Sessio
 		s.serverError(w, r, sess, err)
 		return
 	}
+	s.audit(sess, r, "target.edit", t.Domain, "monitoring options updated")
 	s.flash(sess, "good", "Saved. Changes apply from the next scan.")
 	s.backToTarget(w, r, t)
 }
@@ -1135,6 +1149,7 @@ func (s *Server) targetPause(w http.ResponseWriter, r *http.Request, sess *Sessi
 		} else {
 			s.flash(sess, "good", "Monitoring paused. Existing data is kept.")
 		}
+		s.audit(sess, r, "target.pause", t.Domain, "")
 		s.backToTarget(w, r, t)
 	}
 }
@@ -1147,6 +1162,7 @@ func (s *Server) targetResume(w http.ResponseWriter, r *http.Request, sess *Sess
 			return
 		}
 		s.eng.Wake()
+		s.audit(sess, r, "target.resume", t.Domain, "")
 		s.flash(sess, "good", "Monitoring resumed; a scan is starting.")
 		s.backToTarget(w, r, t)
 	}
@@ -1169,6 +1185,11 @@ func (s *Server) targetDelete(w http.ResponseWriter, r *http.Request, sess *Sess
 		return
 	}
 	if err := s.store.DeleteTarget(t.ID); err != nil {
+		if errors.Is(err, ErrTargetRunning) {
+			s.flash(sess, "warn", "A scan is running for this target; try again when it finishes.")
+			s.backToTarget(w, r, t)
+			return
+		}
 		s.serverError(w, r, sess, err)
 		return
 	}
@@ -1644,6 +1665,7 @@ func (s *Server) settingsListen(w http.ResponseWriter, r *http.Request, sess *Se
 		return
 	}
 	s.log.Info("listen address changed", "address", addr, "by", sess.Username)
+	s.audit(sess, r, "settings.listen", addr, "changed from "+s.listen.Address())
 	s.render(w, r, sess, "moved", http.StatusOK, map[string]any{"Title": "Listen address changed", "Nav": "settings", "URL": url, "Addr": addr})
 }
 
@@ -1885,9 +1907,7 @@ func (s *Server) userSetPassword(w http.ResponseWriter, r *http.Request, sess *S
 		s.serverError(w, r, sess, err)
 		return
 	} else {
-		if id != sess.UserID {
-			s.dropSessionsFor(id)
-		}
+		s.dropOtherSessionsFor(id, sess)
 		s.audit(sess, r, "user.password", strconv.FormatInt(id, 10), "reset by administrator")
 		s.flash(sess, "good", "Password updated.")
 	}
@@ -1899,7 +1919,12 @@ func (s *Server) accountView(w http.ResponseWriter, r *http.Request, sess *Sessi
 	reveal := sess.Reveal
 	sess.Reveal = ""
 	s.mu.Unlock()
-	toks, _ := s.store.ListTokens(0)
+	var toks []APIToken
+	if roleLevel(sess.Role) >= permAdmin {
+		toks, _ = s.store.ListTokens(0)
+	} else {
+		toks, _ = s.store.ListTokens(sess.UserID)
+	}
 	var mine, others []APIToken
 	for _, t := range toks {
 		switch {
@@ -1945,7 +1970,9 @@ func (s *Server) accountPassword(w http.ResponseWriter, r *http.Request, sess *S
 			s.serverError(w, r, sess, err)
 			return
 		} else {
-			s.flash(sess, "good", "Password changed.")
+			s.dropOtherSessionsFor(u.ID, sess)
+			s.audit(sess, r, "account.password", u.Username, "changed by the account owner")
+			s.flash(sess, "good", "Password changed. Other sessions were signed out.")
 		}
 	}
 	http.Redirect(w, r, "/account", http.StatusSeeOther)

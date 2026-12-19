@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -116,3 +117,103 @@ func TestViewerCannotSeeDeleteIcon(t *testing.T) {
 }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestDeleteTargetMetaSuffixIsExact(t *testing.T) {
+	e := newWebEnv(t)
+	// "_" is a SQL LIKE wildcard, so a naive suffix delete of a_b.test also removes axb.test's keys.
+	tg := e.addTarget("a_b.test", "")
+	other := e.addTarget("axb.test", "")
+	for _, k := range []string{
+		"baselined:a_b.test", "baselined:axb.test",
+		"refresh:a_b.test", "refresh:axb.test",
+		"active:a_b.test", "active:axb.test",
+		"cloudinv:a_b.test", "cloudinv:axb.test",
+		"digest_last", "settings",
+	} {
+		if err := e.store.setMeta(k, "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.store.DeleteTarget(tg.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"baselined:a_b.test", "refresh:a_b.test", "active:a_b.test", "cloudinv:a_b.test"} {
+		if _, ok, _ := e.store.getMeta(k); ok {
+			t.Errorf("meta key %q left behind", k)
+		}
+	}
+	for _, k := range []string{"baselined:axb.test", "refresh:axb.test", "active:axb.test", "cloudinv:axb.test", "digest_last", "settings"} {
+		if _, ok, _ := e.store.getMeta(k); !ok {
+			t.Errorf("deleting a_b.test removed unrelated meta key %q", k)
+		}
+	}
+	if _, err := e.store.GetTarget(other.ID); err != nil {
+		t.Errorf("deleting a_b.test removed axb.test: %v", err)
+	}
+}
+
+func TestDeleteTargetRefusesWhileScanRunning(t *testing.T) {
+	e := newWebEnv(t)
+	tg := e.addTarget("running.test", "")
+	if _, err := e.store.db.Exec(`UPDATE targets SET last_status='running' WHERE id=?`, tg.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.DeleteTarget(tg.ID); !errors.Is(err, ErrTargetRunning) {
+		t.Fatalf("delete running target: %v (want ErrTargetRunning)", err)
+	}
+	if _, err := e.store.GetTarget(tg.ID); err != nil {
+		t.Fatalf("running target was removed: %v", err)
+	}
+	if _, err := e.store.db.Exec(`UPDATE targets SET last_status='ok' WHERE id=?`, tg.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.DeleteTarget(tg.ID); err != nil {
+		t.Fatalf("delete after scan finished: %v", err)
+	}
+}
+
+func TestDeleteUserRemovesGuideMetaAndTokensOnly(t *testing.T) {
+	e := newWebEnv(t)
+	hash, err := hashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.store.CreateUser("alice", hash, RoleAnalyst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepID, err := e.store.CreateUser("bob", hash, RoleAnalyst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.CreateToken(id, "alice-token", RoleAnalyst, "alice plain token value", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.CreateToken(keepID, "bob-token", RoleAnalyst, "bob plain token value", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"guide_hidden:alice", "guide_hidden:bob"} {
+		if err := e.store.setMeta(k, "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.store.DeleteUser(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.GetUser(id); err == nil {
+		t.Error("user row remains")
+	}
+	if _, ok, _ := e.store.getMeta("guide_hidden:alice"); ok {
+		t.Error("deleted user's guide preference remains")
+	}
+	var n int
+	if err := e.store.db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE owner_id=?`, id).Scan(&n); err != nil || n != 0 {
+		t.Errorf("deleted user's tokens remain: %d %v", n, err)
+	}
+	if _, ok, _ := e.store.getMeta("guide_hidden:bob"); !ok {
+		t.Error("another user's guide preference was removed")
+	}
+	if toks, err := e.store.ListTokens(keepID); err != nil || len(toks) != 1 {
+		t.Errorf("another user's token was removed: %v %v", toks, err)
+	}
+}
