@@ -228,6 +228,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", noDirListing(http.FileServer(http.FS(staticFS)))))
 	mux.Handle("POST /csp-report", &cspReports{log: s.log})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /metrics", s.metrics)
 
 	mux.HandleFunc("GET /setup", s.setupForm)
 	mux.HandleFunc("POST /setup", s.setupSubmit)
@@ -1602,6 +1603,7 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.SMTPEnabled, s.SMTPInsecureSkipVerify = on("smtp_enabled"), on("smtp_insecure_skip_verify")
 	s.InternetDBEnabled, s.RDAPEnabled = on("internetdb_enabled"), on("rdap_enabled")
 	s.CertSpotterEnabled, s.URLScanEnabled, s.WaybackEnabled, s.THCEnabled = on("certspotter_enabled"), on("urlscan_enabled"), on("wayback_enabled"), on("thc_enabled")
+	s.SubdomainCenterEnabled, s.CommonCrawlEnabled, s.RapidDNSEnabled = on("subdomaincenter_enabled"), on("commoncrawl_enabled"), on("rapiddns_enabled")
 	s.DNSOverHTTPS, s.ISCEnabled, s.EPSSEnabled, s.KEVEnabled = on("dns_over_https"), on("isc_enabled"), on("epss_enabled"), on("kev_enabled")
 	s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled = on("tor_exit_enabled"), on("cloud_ranges_enabled"), on("takeover_feed_enabled")
 	s.ShodanEnabled, s.ShodanDomainLookup = on("shodan_enabled"), on("shodan_domain_lookup")

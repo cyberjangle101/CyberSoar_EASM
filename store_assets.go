@@ -104,7 +104,7 @@ func (s *Store) ListAssets(root, typ, q string) ([]Asset, map[string]int, error)
 
 // assetASNs loads the cached owner of every address.
 func (s *Store) assetASNs() (map[string]string, error) {
-	rows, err := s.db.Query(`SELECT ip, asn, org, country FROM asn_cache`)
+	rows, err := s.reader().Query(`SELECT ip, asn, org, country FROM asn_cache`)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (s *Store) assetASNs() (map[string]string, error) {
 
 // assetPorts loads the open ports of every address.
 func (s *Store) assetPorts() (map[string][]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT ip, port, transport FROM services ORDER BY ip, port`)
+	rows, err := s.reader().Query(`SELECT DISTINCT ip, port, transport FROM services ORDER BY ip, port`)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ type ipIntelSummary struct {
 
 // assetIntel loads the per-source intelligence of every address.
 func (s *Store) assetIntel() (map[string]*ipIntelSummary, error) {
-	rows, err := s.db.Query(`SELECT ip, source, tags, vulns, hostnames FROM intel`)
+	rows, err := s.reader().Query(`SELECT ip, source, tags, vulns, hostnames FROM intel`)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func rootClause(col, root string) (string, []any) {
 func (s *Store) assetDomains(root string) ([]Asset, error) {
 	w, args := rootClause("s.root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT s.root, s.host, s.sources, s.first_seen, s.last_seen,
+	rows, err := s.reader().Query(`SELECT s.root, s.host, s.sources, s.first_seen, s.last_seen,
 		COALESCE((SELECT group_concat(value, ', ') FROM records r WHERE r.host=s.host AND r.rtype IN ('A','AAAA')),''),
 		COALESCE((SELECT group_concat(value, ', ') FROM records r WHERE r.host=s.host AND r.rtype='CNAME'),'')
 		FROM subdomains s WHERE `+w, args...)
@@ -202,7 +202,7 @@ func (s *Store) assetDomains(root string) ([]Asset, error) {
 		a.Type = "domain"
 		var d []string
 		if cname != "" {
-			d = append(d, "CNAME → "+cname)
+			d = append(d, "CNAME â†’ "+cname)
 		}
 		if addrs != "" {
 			d = append(d, "resolves to "+addrs)
@@ -219,7 +219,7 @@ func (s *Store) assetDomains(root string) ([]Asset, error) {
 func (s *Store) assetIPs(root string, asn map[string]string, ports map[string][]string, intel map[string]*ipIntelSummary) ([]Asset, error) {
 	w, args := rootClause("root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT value, MIN(root), group_concat(DISTINCT host), MIN(first_seen), MAX(last_seen)
+	rows, err := s.reader().Query(`SELECT value, MIN(root), group_concat(DISTINCT host), MIN(first_seen), MAX(last_seen)
 		FROM records WHERE rtype IN ('A','AAAA') AND `+w+` GROUP BY value`, args...)
 	if err != nil {
 		return nil, err
@@ -243,7 +243,7 @@ func (s *Store) assetIPs(root string, asn map[string]string, ports map[string][]
 		if n := asn[a.Value]; n != "" {
 			d = append(d, n)
 		}
-		d = append(d, fmt.Sprintf("%d host(s): %s%s", len(hs), strings.Join(shown, ", "), map[bool]string{true: ", …", false: ""}[len(hs) > len(shown)]))
+		d = append(d, fmt.Sprintf("%d host(s): %s%s", len(hs), strings.Join(shown, ", "), map[bool]string{true: ", â€¦", false: ""}[len(hs) > len(shown)]))
 		if p := ports[a.Value]; len(p) > 0 {
 			d = append(d, "open ports "+strings.Join(p, ", "))
 		}
@@ -268,7 +268,7 @@ func (s *Store) assetServices(root string) ([]Asset, error) {
 	q := `SELECT v.ip, v.port, v.transport, group_concat(DISTINCT v.source), COALESCE(group_concat(DISTINCT CASE WHEN v.product<>'' THEN v.product END),''), MIN(v.first_seen), MAX(v.last_seen),
 		COALESCE((SELECT MIN(r.root) FROM records r WHERE r.value=v.ip AND r.rtype IN ('A','AAAA')),'')
 		FROM services v GROUP BY v.ip, v.port, v.transport`
-	rows, err := s.db.Query(q)
+	rows, err := s.reader().Query(q)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +307,7 @@ func (s *Store) assetServices(root string) ([]Asset, error) {
 func (s *Store) assetCerts(root string) ([]Asset, error) {
 	w, args := rootClause("root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT root, common_name, names, issuer, not_before, not_after, first_seen, key FROM certs WHERE `+w, args...)
+	rows, err := s.reader().Query(`SELECT root, common_name, names, issuer, not_before, not_after, first_seen, key FROM certs WHERE `+w, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (s *Store) assetCerts(root string) ([]Asset, error) {
 		if a.Value == "" {
 			a.Value = strings.SplitN(names, ",", 2)[0]
 		}
-		a.Details = fmt.Sprintf("issuer %s; valid %s → %s; names: %s", truncate(issuer, 60), shortDate(nb), shortDate(na), truncate(names, 120))
+		a.Details = fmt.Sprintf("issuer %s; valid %s â†’ %s; names: %s", truncate(issuer, 60), shortDate(nb), shortDate(na), truncate(names, 120))
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -341,7 +341,7 @@ func shortDate(s string) string {
 func (s *Store) assetDNS(root string) ([]Asset, error) {
 	w, args := rootClause("root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT root, host, rtype, value, first_seen, last_seen FROM records WHERE rtype NOT IN ('A','AAAA') AND `+w, args...)
+	rows, err := s.reader().Query(`SELECT root, host, rtype, value, first_seen, last_seen FROM records WHERE rtype NOT IN ('A','AAAA') AND `+w, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +367,7 @@ func (s *Store) assetVulns(root string, intel map[string]*ipIntelSummary) ([]Ass
 	// Only IPs that belong to the selected entity.
 	w, args := rootClause("root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT DISTINCT value, root FROM records WHERE rtype IN ('A','AAAA') AND `+w, args...)
+	rows, err := s.reader().Query(`SELECT DISTINCT value, root FROM records WHERE rtype IN ('A','AAAA') AND `+w, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +406,7 @@ func (s *Store) assetVulns(root string, intel map[string]*ipIntelSummary) ([]Ass
 func (s *Store) assetRegistration(root string) ([]Asset, error) {
 	w, args := rootClause("root", root)
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT root, domain, registrar, created, expires, nameservers, fetched FROM domain_info WHERE `+w, args...)
+	rows, err := s.reader().Query(`SELECT root, domain, registrar, created, expires, nameservers, fetched FROM domain_info WHERE `+w, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +427,7 @@ func (s *Store) assetRegistration(root string) ([]Asset, error) {
 
 func orDash(s string) string {
 	if s == "" {
-		return "—"
+		return "â€”"
 	}
 	return s
 }

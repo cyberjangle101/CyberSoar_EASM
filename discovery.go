@@ -40,7 +40,7 @@ type Discovery struct {
 }
 
 // sourceURLs holds the base URLs of the passive sources (overridable in tests).
-type sourceURLs struct{ crtsh, hackertarget, otx, anubis, certspotter, urlscan, wayback, thc string }
+type sourceURLs struct{ crtsh, hackertarget, otx, anubis, certspotter, urlscan, wayback, thc, subdomaincenter, commoncrawl, rapiddns string }
 
 // Discoverer queries the passive subdomain sources (crt.sh, HackerTarget, OTX, Anubis and the optional keyed ones) and merges the results.
 type Discoverer struct {
@@ -60,14 +60,17 @@ func NewDiscoverer(cfg *Config, log *slog.Logger) *Discoverer {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.TLSHandshakeTimeout = 20 * time.Second
 	return &Discoverer{cfg: cfg, log: log, hc: &http.Client{Transport: tr}, urls: sourceURLs{
-		crtsh:        "https://crt.sh/",
-		hackertarget: "https://api.hackertarget.com/hostsearch/",
-		otx:          "https://otx.alienvault.com/api/v1/indicators/domain/",
-		anubis:       "https://jonlu.ca/anubis/subdomains/", // jldc.me now 301-redirects here
-		certspotter:  "https://api.certspotter.com/v1/issuances",
-		urlscan:      "https://urlscan.io/api/v1/search/",
-		wayback:      "https://web.archive.org/cdx/search/cdx",
-		thc:          "https://ip.thc.org/api/v1/lookup/subdomains",
+		crtsh:           "https://crt.sh/",
+		hackertarget:    "https://api.hackertarget.com/hostsearch/",
+		otx:             "https://otx.alienvault.com/api/v1/indicators/domain/",
+		anubis:          "https://jonlu.ca/anubis/subdomains/", // jldc.me now 301-redirects here
+		certspotter:     "https://api.certspotter.com/v1/issuances",
+		urlscan:         "https://urlscan.io/api/v1/search/",
+		wayback:         "https://web.archive.org/cdx/search/cdx",
+		thc:             "https://ip.thc.org/api/v1/lookup/subdomains",
+		subdomaincenter: "https://api.subdomain.center/",
+		commoncrawl:     "https://index.commoncrawl.org/",
+		rapiddns:        "https://rapiddns.io/subdomain/",
 	}}
 }
 
@@ -214,6 +217,15 @@ func (d *Discoverer) Discover(ctx context.Context, root string) *Discovery {
 	}
 	if sc.THC.Enabled {
 		jobs = append(jobs, job{"thc", hostsOnly(d.fetchTHC)})
+	}
+	if sc.SubdomainCenter.Enabled {
+		jobs = append(jobs, job{"subdomaincenter", hostsOnly(d.fetchSubdomainCenter)})
+	}
+	if sc.CommonCrawl.Enabled {
+		jobs = append(jobs, job{"commoncrawl", hostsOnly(d.fetchCommonCrawl)})
+	}
+	if sc.RapidDNS.Enabled {
+		jobs = append(jobs, job{"rapiddns", hostsOnly(d.fetchRapidDNS)})
 	}
 
 	if d.enr != nil {

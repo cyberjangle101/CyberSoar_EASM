@@ -263,12 +263,15 @@ type SourcesCfg struct {
 		Enabled bool
 		Key     string
 	}
-	Anubis      Toggle
-	CertSpotter Toggle // a second Certificate Transparency search
-	URLScan     Toggle // names seen in public urlscan.io scans
-	Wayback     Toggle // names in Wayback Machine archived URLs
-	THC         Toggle // names in the ip.thc.org dataset
-	UserAgent   string
+	Anubis          Toggle
+	CertSpotter     Toggle // a second Certificate Transparency search
+	URLScan         Toggle // names seen in public urlscan.io scans
+	Wayback         Toggle // names in Wayback Machine archived URLs
+	THC             Toggle // names in the ip.thc.org dataset
+	SubdomainCenter Toggle // names from api.subdomain.center
+	CommonCrawl     Toggle // hosts in the Common Crawl web index
+	RapidDNS        Toggle // names from the RapidDNS page (HTML; off by default)
+	UserAgent       string
 }
 
 // DNSCfg configures the DNS resolver pool: servers, concurrency, rate limit, timeout and retries.

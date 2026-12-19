@@ -60,14 +60,14 @@ func (s *Store) ListAudit(f AuditFilter) ([]AuditEntry, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit WHERE `+w, args...).Scan(&total); err != nil { //nolint:gosec // G202: fixed fragments, bound values
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM audit WHERE `+w, args...).Scan(&total); err != nil { //nolint:gosec // G202: fixed fragments, bound values
 		return nil, 0, err
 	}
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT id,ts,actor,kind,action,target,detail,ip FROM audit WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+	rows, err := s.reader().Query(`SELECT id,ts,actor,kind,action,target,detail,ip FROM audit WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
 		append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, err

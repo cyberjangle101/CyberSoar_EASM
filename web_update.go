@@ -23,7 +23,7 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request, sess *Sessi
 	default:
 		s.flash(sess, "good", "You are running the latest version.")
 	}
-	http.Redirect(w, r, "/health#updates", http.StatusSeeOther)
+	http.Redirect(w, r, "/health?checked=1#updates", http.StatusSeeOther)
 }
 
 // updateInstall downloads, verifies and installs the release the last check found,

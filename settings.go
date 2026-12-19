@@ -63,16 +63,19 @@ type Settings struct {
 	DigestHour      int    // 0-23, server local time
 
 	// Passive sources
-	CrtShEnabled        bool
-	CrtShTimeoutSeconds int
-	CrtShMaxAttempts    int
-	HackerTargetEnabled bool
-	OTXEnabled          bool
-	AnubisEnabled       bool
-	CertSpotterEnabled  bool // second Certificate Transparency search (no key)
-	URLScanEnabled      bool // names in public urlscan.io scans (no key)
-	WaybackEnabled      bool // names in Wayback Machine archived URLs (no key; slow)
-	THCEnabled          bool // names in the ip.thc.org dataset (no key)
+	CrtShEnabled           bool
+	CrtShTimeoutSeconds    int
+	CrtShMaxAttempts       int
+	HackerTargetEnabled    bool
+	OTXEnabled             bool
+	AnubisEnabled          bool
+	CertSpotterEnabled     bool // second Certificate Transparency search (no key)
+	URLScanEnabled         bool // names in public urlscan.io scans (no key)
+	WaybackEnabled         bool // names in Wayback Machine archived URLs (no key; slow)
+	THCEnabled             bool // names in the ip.thc.org dataset (no key)
+	SubdomainCenterEnabled bool // names from api.subdomain.center (no key)
+	CommonCrawlEnabled     bool // hosts in the Common Crawl web index (no key)
+	RapidDNSEnabled        bool // names from the RapidDNS page (no key; HTML, off by default)
 
 	// DNS
 	DNSResolvers      []string
@@ -171,16 +174,19 @@ func DefaultSettings() Settings {
 		DigestFrequency: "weekly",
 		DigestHour:      8,
 
-		CrtShEnabled:        true,
-		CrtShTimeoutSeconds: 120,
-		CrtShMaxAttempts:    5,
-		HackerTargetEnabled: true,
-		OTXEnabled:          false, // needs a free API key since OTX closed anonymous passive DNS
-		AnubisEnabled:       false, // jonlu.ca sits behind a Cloudflare bot challenge that refuses non-browser clients
-		CertSpotterEnabled:  true,
-		URLScanEnabled:      true,
-		WaybackEnabled:      false, // the archive is slow and often times out for large domains
-		THCEnabled:          true,
+		CrtShEnabled:           true,
+		CrtShTimeoutSeconds:    120,
+		CrtShMaxAttempts:       5,
+		HackerTargetEnabled:    true,
+		OTXEnabled:             false, // needs a free API key since OTX closed anonymous passive DNS
+		AnubisEnabled:          false, // jonlu.ca sits behind a Cloudflare bot challenge that refuses non-browser clients
+		CertSpotterEnabled:     true,
+		URLScanEnabled:         true,
+		WaybackEnabled:         false, // the archive is slow and often times out for large domains
+		THCEnabled:             true,
+		SubdomainCenterEnabled: true,
+		CommonCrawlEnabled:     true,
+		RapidDNSEnabled:        false, // the page is HTML and can change shape; on request only
 
 		DNSResolvers:      []string{"1.1.1.1:53", "8.8.8.8:53"},
 		DNSWorkers:        20,
@@ -414,13 +420,16 @@ func (s Settings) RuntimeWith(sec Secrets) *Config {
 				Enabled: s.CrtShEnabled, Timeout: time.Duration(s.CrtShTimeoutSeconds) * time.Second,
 				MaxAttempts: s.CrtShMaxAttempts, BaseBackoff: 5 * time.Second, MaxBackoff: 2 * time.Minute,
 			},
-			HackerTarget: Toggle{s.HackerTargetEnabled},
-			Anubis:       Toggle{s.AnubisEnabled},
-			CertSpotter:  Toggle{s.CertSpotterEnabled},
-			URLScan:      Toggle{s.URLScanEnabled},
-			Wayback:      Toggle{s.WaybackEnabled},
-			THC:          Toggle{s.THCEnabled},
-			UserAgent:    "easm-agent/" + version + " (+defensive attack-surface monitoring)",
+			HackerTarget:    Toggle{s.HackerTargetEnabled},
+			Anubis:          Toggle{s.AnubisEnabled},
+			CertSpotter:     Toggle{s.CertSpotterEnabled},
+			URLScan:         Toggle{s.URLScanEnabled},
+			Wayback:         Toggle{s.WaybackEnabled},
+			THC:             Toggle{s.THCEnabled},
+			SubdomainCenter: Toggle{s.SubdomainCenterEnabled},
+			CommonCrawl:     Toggle{s.CommonCrawlEnabled},
+			RapidDNS:        Toggle{s.RapidDNSEnabled},
+			UserAgent:       "easm-agent/" + version + " (+defensive attack-surface monitoring)",
 		},
 		DNS: DNSCfg{
 			Resolvers: s.DNSResolvers, Workers: s.DNSWorkers, QPS: s.DNSQPS,

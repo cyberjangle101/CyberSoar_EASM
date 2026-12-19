@@ -120,8 +120,45 @@ func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
 // Store is the encrypted SQLite database. It uses a single connection: never start a query while another cursor is open.
 type Store struct {
 	db    *sql.DB
+	rdb   *sql.DB // extra read connections (WAL allows readers while a write runs); nil = db serves reads too
 	path  string
 	vault *Vault // seals user password hashes at rest (nil only in tests that do not need it)
+}
+
+// reader is the handle for read-only queries: the extra pool when there is one, so
+// a long scan write cannot queue the UI behind it. Writes always use db.
+func (s *Store) reader() *sql.DB {
+	if s.rdb != nil {
+		return s.rdb
+	}
+	return s.db
+}
+
+// enableReadPool opens a second connection pool for reads. WAL lets readers run
+// while a scan writes. It is skipped for in-memory databases, where a second
+// connection would see a different database. key selects the encrypted opener.
+func (s *Store) enableReadPool(key []byte) error {
+	if s.path == "" || strings.Contains(s.path, ":memory:") || strings.Contains(s.path, "mode=memory") {
+		return nil
+	}
+	var rdb *sql.DB
+	var err error
+	if len(key) == 64 {
+		rdb, err = openEncryptedDB(s.path, key)
+	} else {
+		rdb, err = sql.Open("sqlite3", s.path)
+	}
+	if err != nil {
+		return fmt.Errorf("opening the read pool: %w", err)
+	}
+	rdb.SetMaxOpenConns(4)
+	rdb.SetMaxIdleConns(4)
+	if _, err := rdb.Exec(`PRAGMA busy_timeout=10000`); err != nil {
+		_ = rdb.Close()
+		return fmt.Errorf("read pool: %w", err)
+	}
+	s.rdb = rdb
+	return nil
 }
 
 const sealedPrefix = "enc1:"
@@ -208,7 +245,15 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return initStore(db, path)
+	st, err := initStore(db, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.enableReadPool(nil); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	return st, nil
 }
 
 // initStore applies pragmas, creates/migrates the schema and wraps the handle.
@@ -285,7 +330,12 @@ var migrateStmts = []string{
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if s.rdb != nil {
+		_ = s.rdb.Close()
+	}
+	return s.db.Close()
+}
 
 // ---------------------------------------------------------------- meta / settings
 
@@ -353,7 +403,7 @@ func scanTarget(sc rowScanner) (*Target, error) {
 
 // baselineMap returns when each domain's baseline completed.
 func (s *Store) baselineMap() (map[string]string, error) {
-	rows, err := s.db.Query(`SELECT k, v FROM meta WHERE k LIKE 'baselined:%'`)
+	rows, err := s.reader().Query(`SELECT k, v FROM meta WHERE k LIKE 'baselined:%'`)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +421,7 @@ func (s *Store) baselineMap() (map[string]string, error) {
 
 // ListTargets returns all monitored domains.
 func (s *Store) ListTargets() ([]*Target, error) {
-	rows, err := s.db.Query(`SELECT ` + targetCols + ` FROM targets ORDER BY domain`)
+	rows, err := s.reader().Query(`SELECT ` + targetCols + ` FROM targets ORDER BY domain`)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +451,7 @@ func (s *Store) ListTargets() ([]*Target, error) {
 
 // GetTarget returns one target by id.
 func (s *Store) GetTarget(id int64) (*Target, error) {
-	t, err := scanTarget(s.db.QueryRow(`SELECT `+targetCols+` FROM targets WHERE id=?`, id))
+	t, err := scanTarget(s.reader().QueryRow(`SELECT `+targetCols+` FROM targets WHERE id=?`, id))
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +464,7 @@ func (s *Store) GetTarget(id int64) (*Target, error) {
 // GetTargetByDomain returns one target by its domain name.
 func (s *Store) GetTargetByDomain(domain string) (*Target, error) {
 	var id int64
-	if err := s.db.QueryRow(`SELECT id FROM targets WHERE domain=?`, domain).Scan(&id); err != nil {
+	if err := s.reader().QueryRow(`SELECT id FROM targets WHERE domain=?`, domain).Scan(&id); err != nil {
 		return nil, err
 	}
 	return s.GetTarget(id)
@@ -631,7 +681,7 @@ func (s *Store) ListScans(root string, limit int) ([]ScanRec, error) {
 	}
 	q += ` ORDER BY id DESC LIMIT ?`
 	args = append(args, limit)
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.reader().Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -895,10 +945,10 @@ func (s *Store) Inventory(root, q string, limit int) ([]HostRow, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM subdomains WHERE `+w, args...).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM subdomains WHERE `+w, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT root, host, sources, first_seen, last_seen FROM subdomains WHERE `+w+` ORDER BY root, host LIMIT ?`, append(args, limit)...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
+	rows, err := s.reader().Query(`SELECT root, host, sources, first_seen, last_seen FROM subdomains WHERE `+w+` ORDER BY root, host LIMIT ?`, append(args, limit)...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
 	if err != nil {
 		return nil, 0, err
 	}
@@ -920,7 +970,7 @@ func (s *Store) Inventory(root, q string, limit int) ([]HostRow, int, error) {
 	}
 
 	asnMap := map[string]AddrInfo{}
-	ar, err := s.db.Query(`SELECT ip, asn, country, org FROM asn_cache`)
+	ar, err := s.reader().Query(`SELECT ip, asn, country, org FROM asn_cache`)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -940,7 +990,7 @@ func (s *Store) Inventory(root, q string, limit int) ([]HostRow, int, error) {
 		rq += ` AND root=?`
 		rargs = append(rargs, root)
 	}
-	rr, err := s.db.Query(rq+` ORDER BY host, rtype, value`, rargs...)
+	rr, err := s.reader().Query(rq+` ORDER BY host, rtype, value`, rargs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -985,11 +1035,11 @@ func (s *Store) ListCerts(root string, limit int) ([]CertRow, int, error) {
 		where, args = "root=?", []any{root}
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM certs WHERE `+where, args...).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM certs WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT root, COALESCE(common_name,''), COALESCE(names,''), COALESCE(issuer,''), COALESCE(not_before,''), COALESCE(not_after,''), first_seen
+	rows, err := s.reader().Query(`SELECT root, COALESCE(common_name,''), COALESCE(names,''), COALESCE(issuer,''), COALESCE(not_before,''), COALESCE(not_after,''), first_seen
 		FROM certs WHERE `+where+` ORDER BY first_seen DESC, crtsh_id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, 0, err
@@ -1031,7 +1081,7 @@ func (s *Store) ListFindings(root, status string) ([]Finding, error) {
 		where = append(where, "status=?")
 		args = append(args, status)
 	}
-	rows, err := s.db.Query(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE `+strings.Join(where, " AND "), args...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
+	rows, err := s.reader().Query(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE `+strings.Join(where, " AND "), args...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
 	if err != nil {
 		return nil, err
 	}
@@ -1072,7 +1122,7 @@ func (s *Store) SetFindingVerification(id int64, state, banner, by string) error
 // GetFinding returns one finding by id.
 func (s *Store) GetFinding(id int64) (*Finding, error) {
 	var f Finding
-	err := s.db.QueryRow(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE id=?`, id).
+	err := s.reader().QueryRow(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE id=?`, id).
 		Scan(&f.ID, &f.Key, &f.Root, &f.Kind, &f.Severity, &f.Host, &f.Detail, &f.Status, &f.FirstSeen, &f.LastSeen, &f.Source,
 			&f.AckReason, &f.AckBy, &f.AckAt, &f.AckUntil, &f.ScanSev, &f.SevOverride, &f.SevReason, &f.SevBy,
 			&f.VerifyState, &f.VerifyBanner, &f.VerifyAt, &f.VerifyBy,
@@ -1133,14 +1183,14 @@ func (s *Store) ListEvents(f EventFilter) ([]Event, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM events WHERE `+w, args...).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM events WHERE `+w, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT id, ts, root, kind, severity, host, detail, notified, baseline, delivery FROM events WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+	rows, err := s.reader().Query(`SELECT id, ts, root, kind, severity, host, detail, notified, baseline, delivery FROM events WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
 		append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, err
@@ -1185,7 +1235,7 @@ func (s *Store) Stats() (Stats, error) {
 		{`SELECT COUNT(*) FROM events WHERE notified=0`, &st.PendingEvents, nil},
 	}
 	for _, q := range qs {
-		if err := s.db.QueryRow(q.q, q.args...).Scan(q.dst); err != nil {
+		if err := s.reader().QueryRow(q.q, q.args...).Scan(q.dst); err != nil {
 			return st, err
 		}
 	}
@@ -1195,7 +1245,7 @@ func (s *Store) Stats() (Stats, error) {
 // TargetCounts returns per-root host counts and open-finding counts by severity.
 func (s *Store) TargetCounts() (hosts map[string]int, findings map[string]map[string]int, err error) {
 	hosts, findings = map[string]int{}, map[string]map[string]int{}
-	rows, err := s.db.Query(`SELECT root, COUNT(*) FROM subdomains GROUP BY root`)
+	rows, err := s.reader().Query(`SELECT root, COUNT(*) FROM subdomains GROUP BY root`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1214,7 +1264,7 @@ func (s *Store) TargetCounts() (hosts map[string]int, findings map[string]map[st
 		return nil, nil, err
 	}
 	// The trust condition is countedFinding, written out so the query is one fixed string.
-	fr, err := s.db.Query(`SELECT root, severity, COUNT(*) FROM findings WHERE status='open' AND trust NOT IN ('unconfirmed','disputed') GROUP BY root, severity`)
+	fr, err := s.reader().Query(`SELECT root, severity, COUNT(*) FROM findings WHERE status='open' AND trust NOT IN ('unconfirmed','disputed') GROUP BY root, severity`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1361,7 +1411,7 @@ func (t *Tx) MissRecords(host, rtype string, present map[string]bool, threshold 
 // KnownHosts lists hosts that had a live DNS record at the last scan, so they can be checked
 // again even when the passive sources no longer mention them.
 func (s *Store) KnownHosts(root string, limit int) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT host FROM records WHERE root=? AND gone='' ORDER BY host LIMIT ?`, root, limit)
+	rows, err := s.reader().Query(`SELECT DISTINCT host FROM records WHERE root=? AND gone='' ORDER BY host LIMIT ?`, root, limit)
 	if err != nil {
 		return nil, err
 	}

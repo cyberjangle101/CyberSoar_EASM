@@ -38,6 +38,8 @@ $ap2 = Invoke-Page $an $B '/assistant' @{ csrf = (Get-Csrf $ap.b); question = 's
 Check 'SCAN-0.2' 'a summary is answered locally without a model' (($ap2.c -eq 200) -and ($ap2.b -match 'Answered locally'))
 $ap3 = Invoke-Page $an $B '/assistant' @{ csrf = (Get-Csrf $ap.b); question = 'banana smoothie recipe' }
 Check 'SCAN-0.3' 'an unrelated question explains that no model is set up' (($ap3.c -eq 200) -and ($ap3.b -match 'AI assistant is off'))
+$mt = Invoke-Page $a $B '/metrics'
+Check 'SCAN-0.4' 'the metrics endpoint answers a signed-in admin' (($mt.c -eq 200) -and ($mt.b -match 'easm_up 1'))
 
 # --- SCAN-1: first scan of a domain
 $add = Post $a '/targets' @{ domain = 'acme-corp.test'; asns = 'AS64500'; keywords = 'ACME' }
