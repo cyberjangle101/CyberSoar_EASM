@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +76,8 @@ func (e *Engine) maybeUpdateCheck(ctx context.Context) {
 	if e.updateEvery <= 0 || time.Since(e.lastUpdate) < e.updateEvery {
 		return
 	}
-	if st, err := e.store.LoadSettings(); err != nil || !st.UpdateCheck {
+	st, err := e.store.LoadSettings()
+	if err != nil || !st.UpdateCheck {
 		return
 	}
 	if !e.updChecking.CompareAndSwap(false, true) {
@@ -86,9 +89,64 @@ func (e *Engine) maybeUpdateCheck(ctx context.Context) {
 		defer e.wg.Done()
 		defer e.updChecking.Store(false)
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		e.CheckForUpdate(cctx)
+		found := e.CheckForUpdate(cctx)
+		cancel()
+		if found.Available && found.CanApply && st.UpdateAutoInstall {
+			ictx, icancel := context.WithTimeout(ctx, 30*time.Minute)
+			defer icancel()
+			e.autoInstall(ictx, found.Latest)
+		}
 	}()
+}
+
+// autoInstall installs a release the check found, after a backup, and records the
+// outcome. It never restarts the agent: the new version runs from the next start
+// (the old file is kept for -rollback).
+func (e *Engine) autoInstall(ctx context.Context, rel *Release) {
+	if err := e.applyUpdate(ctx, rel); err != nil {
+		e.log.Warn("automatic update failed; the running version is unchanged", "version", rel.Version, "err", err)
+		_ = e.store.Audit("system", "", "update.auto.failed", rel.Version, err.Error(), "")
+		return
+	}
+	e.log.Info("update installed automatically; it runs from the next start", "version", rel.Version)
+	_ = e.store.Audit("system", "", "update.auto", rel.Version, "installed; it runs from the next start", "")
+}
+
+// applyUpdate downloads, verifies and installs rel over the running program file.
+func (e *Engine) applyUpdate(ctx context.Context, rel *Release) error {
+	if managedMode() {
+		return errManaged
+	}
+	exeFn := e.exePath
+	if exeFn == nil {
+		exeFn = os.Executable
+	}
+	exe, err := exeFn()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return err
+	}
+	u := e.updater()
+	if !u.CanInstall() {
+		return ErrNoVerificationKey
+	}
+	// A backup first: the new version may upgrade the database on its first start.
+	if e.vault != nil && e.dataDir != "" {
+		if _, err := e.BackupNow(e.store.LoadBackupConfig(e.dataDir), "before update to "+rel.Version); err != nil {
+			return fmt.Errorf("the backup before updating failed, so nothing was changed: %w", err)
+		}
+	}
+	file, err := u.Fetch(ctx, rel, filepath.Dir(exe))
+	if err != nil {
+		return err
+	}
+	if err := ReplaceExecutable(exe, file); err != nil {
+		_ = os.Remove(file)
+		return err
+	}
+	return nil
 }
 
 // updater is the release source; tests replace it through newUpdater.

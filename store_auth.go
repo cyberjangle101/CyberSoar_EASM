@@ -60,14 +60,14 @@ func (s *Store) ListAudit(f AuditFilter) ([]AuditEntry, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit WHERE `+w, args...).Scan(&total); err != nil { //nolint:gosec // G202: fixed fragments, bound values
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM audit WHERE `+w, args...).Scan(&total); err != nil { //nolint:gosec // G202: fixed fragments, bound values
 		return nil, 0, err
 	}
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
 	//nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
-	rows, err := s.db.Query(`SELECT id,ts,actor,kind,action,target,detail,ip FROM audit WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+	rows, err := s.reader().Query(`SELECT id,ts,actor,kind,action,target,detail,ip FROM audit WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
 		append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, err
@@ -140,6 +140,38 @@ func (s *Store) OverrideSeverity(id int64, sev, by, reason string) error {
 	}
 	res, err := s.db.Exec(`UPDATE findings SET severity=?, sev_override=?, sev_reason=?, sev_by=? WHERE id=?`, sev, sev, clip(strings.TrimSpace(reason), 500), by, id)
 	return affected(res, err)
+}
+
+// ---------------------------------------------------------------- sessions
+
+// SaveSession stores a browser session so it survives a restart. hash is
+// sha256 of the cookie token, never the token itself.
+func (s *Store) SaveSession(hash string, userID int64, csrf, expires string) error {
+	_, err := s.db.Exec(`INSERT INTO sessions(hash,user_id,csrf,expires,created) VALUES(?,?,?,?,?)
+		ON CONFLICT(hash) DO UPDATE SET expires=excluded.expires`,
+		hash, userID, csrf, expires, nowUTC())
+	return err
+}
+
+// LoadSession returns a stored session.
+func (s *Store) LoadSession(hash string) (userID int64, csrf, expires string, ok bool) {
+	err := s.db.QueryRow(`SELECT user_id, csrf, expires FROM sessions WHERE hash=?`, hash).Scan(&userID, &csrf, &expires)
+	return userID, csrf, expires, err == nil
+}
+
+// DeleteSession forgets one session (sign-out, or an invalid one).
+func (s *Store) DeleteSession(hash string) {
+	_, _ = s.db.Exec(`DELETE FROM sessions WHERE hash=?`, hash)
+}
+
+// DeleteSessionsForUser forgets every stored session of an account.
+func (s *Store) DeleteSessionsForUser(userID int64) {
+	_, _ = s.db.Exec(`DELETE FROM sessions WHERE user_id=?`, userID)
+}
+
+// PruneSessions removes expired session rows.
+func (s *Store) PruneSessions(now string) {
+	_, _ = s.db.Exec(`DELETE FROM sessions WHERE expires < ?`, now)
 }
 
 // affected turns "no row matched" into an error.

@@ -130,6 +130,9 @@ func (s *Server) healthView(w http.ResponseWriter, r *http.Request, sess *Sessio
 		"Title": "System health", "Nav": "health", "Groups": groups, "Counts": counts, "Sys": s.eng.SystemInfo(),
 		"Log": log, "LogConn": conn, "LogFailed": failed, "LogOpts": opts, "CanStop": s.stop != nil,
 		"Upd": s.eng.UpdateState(), "CanRestart": s.restart != nil, "Key": s.keyPanel(sess),
+		// After "Check for updates now" the page jumps to #updates, so the result is
+		// repeated inside that card instead of only in the flash at the top.
+		"CheckedNow": r.URL.Query().Get("checked") == "1",
 	})
 }
 

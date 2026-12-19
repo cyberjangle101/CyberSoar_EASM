@@ -269,6 +269,43 @@ func (u *Updater) Fetch(ctx context.Context, r *Release, dir string) (string, er
 	return path, nil
 }
 
+// FetchAsset downloads one extra signed file of a release (such as the managed
+// local model runtime) and returns it in memory. It follows the same trust chain
+// as Fetch: the signed SHA256SUMS must list the asset and its hash must match.
+func (u *Updater) FetchAsset(ctx context.Context, r *Release, name string, limit int64) ([]byte, error) {
+	if !u.CanInstall() {
+		return nil, ErrNoVerificationKey
+	}
+	sumsURL, sigURL, assetURL := r.assets[sumsAsset], r.assets[sigAsset], r.assets[name]
+	if sumsURL == "" || sigURL == "" {
+		return nil, fmt.Errorf("release %s is not signed (no %s / %s); refusing it", r.Tag, sumsAsset, sigAsset)
+	}
+	if assetURL == "" {
+		return nil, fmt.Errorf("release %s does not contain %s", r.Tag, name)
+	}
+	sums, err := u.get(ctx, sumsURL, maxSmallAsset, "")
+	if err != nil {
+		return nil, err
+	}
+	sig, err := u.get(ctx, sigURL, maxSmallAsset, "")
+	if err != nil {
+		return nil, err
+	}
+	want, err := verifySums(u.PublicKey, sums, sig, r.Version, name)
+	if err != nil {
+		return nil, err
+	}
+	blob, err := u.get(ctx, assetURL, limit, "application/octet-stream")
+	if err != nil {
+		return nil, err
+	}
+	got := sha256.Sum256(blob)
+	if hex.EncodeToString(got[:]) != want {
+		return nil, fmt.Errorf("downloaded %s does not match its signed checksum; refusing it", name)
+	}
+	return blob, nil
+}
+
 // verifySums checks the signature on SHA256SUMS, that it is for version and returns
 // the hash it lists for asset.
 func verifySums(pub ed25519.PublicKey, sums, sig []byte, version, asset string) (string, error) {

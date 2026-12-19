@@ -235,14 +235,15 @@ type DiscoverCfg struct {
 type Secrets struct{ SMTP, Shodan, Censys, VirusTotal, HIBP, GitHub, OTX, NRDFeed string }
 
 const (
-	secretSMTP   = "secret:smtp_password"
-	secretShodan = "secret:shodan_key"
-	secretCensys = "secret:censys_token" //nolint:gosec // G101: the NAME of a stored secret, not a credential
-	secretVT     = "secret:virustotal_key"
-	secretHIBP   = "secret:hibp_key"     //nolint:gosec // G101: the NAME of a stored secret, not a credential
-	secretGitHub = "secret:github_token" //nolint:gosec // G101: the NAME of a stored secret, not a credential
-	secretOTX    = "secret:otx_key"
-	secretNRD    = "secret:nrd_feed_key" //nolint:gosec // G101: the NAME of a stored secret, not a credential
+	secretSMTP    = "secret:smtp_password"
+	secretShodan  = "secret:shodan_key"
+	secretCensys  = "secret:censys_token" //nolint:gosec // G101: the NAME of a stored secret, not a credential
+	secretVT      = "secret:virustotal_key"
+	secretHIBP    = "secret:hibp_key"     //nolint:gosec // G101: the NAME of a stored secret, not a credential
+	secretGitHub  = "secret:github_token" //nolint:gosec // G101: the NAME of a stored secret, not a credential
+	secretOTX     = "secret:otx_key"
+	secretNRD     = "secret:nrd_feed_key" //nolint:gosec // G101: the NAME of a stored secret, not a credential
+	secretAIToken = "secret:ai_token"     //nolint:gosec // G101: the NAME of a stored secret, not a credential
 )
 
 // CrtShCfg configures the crt.sh certificate-transparency source, including its retry/backoff behaviour.
@@ -262,12 +263,16 @@ type SourcesCfg struct {
 		Enabled bool
 		Key     string
 	}
-	Anubis      Toggle
-	CertSpotter Toggle // a second Certificate Transparency search
-	URLScan     Toggle // names seen in public urlscan.io scans
-	Wayback     Toggle // names in Wayback Machine archived URLs
-	THC         Toggle // names in the ip.thc.org dataset
-	UserAgent   string
+	Anubis          Toggle
+	CertSpotter     Toggle // a second Certificate Transparency search
+	URLScan         Toggle // names seen in public urlscan.io scans
+	Wayback         Toggle // names in Wayback Machine archived URLs
+	THC             Toggle // names in the ip.thc.org dataset
+	SubdomainCenter Toggle // names from api.subdomain.center
+	CommonCrawl     Toggle // hosts in the Common Crawl web index
+	RapidDNS        Toggle // names from the RapidDNS page (HTML; off by default)
+	ThreatMiner     Toggle // names from ThreatMiner passive DNS
+	UserAgent       string
 }
 
 // DNSCfg configures the DNS resolver pool: servers, concurrency, rate limit, timeout and retries.

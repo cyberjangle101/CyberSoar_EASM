@@ -43,10 +43,54 @@ func (t *Tx) UpsertWeb(root string, w *WebResult, now string) (bool, error) {
 	return n == 0, err
 }
 
-// PutShot stores a screenshot.
+// shotHistoryKeep is how many earlier screenshots of one page are kept.
+const shotHistoryKeep = 5
+
+// PutShot stores a screenshot. The one it replaces stays available as history.
 func (t *Tx) PutShot(host string, port int, png []byte, now string) error {
-	_, err := t.tx.Exec(`INSERT OR REPLACE INTO web_shots(host,port,taken,png) VALUES(?,?,?,?)`, host, port, now, png)
+	if _, err := t.tx.Exec(`INSERT INTO web_shot_history(host,port,taken,png) SELECT host,port,taken,png FROM web_shots WHERE host=? AND port=?`, host, port); err != nil {
+		return err
+	}
+	if _, err := t.tx.Exec(`INSERT OR REPLACE INTO web_shots(host,port,taken,png) VALUES(?,?,?,?)`, host, port, now, png); err != nil {
+		return err
+	}
+	_, err := t.tx.Exec(`DELETE FROM web_shot_history WHERE host=? AND port=? AND id NOT IN
+		(SELECT id FROM web_shot_history WHERE host=? AND port=? ORDER BY id DESC LIMIT ?)`,
+		host, port, host, port, shotHistoryKeep)
 	return err
+}
+
+// ShotVersion is one earlier screenshot, without its pixels.
+type ShotVersion struct {
+	ID    int64
+	Taken string
+}
+
+// GetShotHistory lists the earlier screenshots of a page, newest first.
+func (s *Store) GetShotHistory(host string, port int) []ShotVersion {
+	rows, err := s.reader().Query(`SELECT id, taken FROM web_shot_history WHERE host=? AND port=? ORDER BY id DESC`, host, port)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ShotVersion
+	for rows.Next() {
+		var v ShotVersion
+		if rows.Scan(&v.ID, &v.Taken) == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// GetArchivedShot returns one earlier screenshot by id.
+func (s *Store) GetArchivedShot(id int64) ([]byte, string, bool) {
+	var png []byte
+	var taken string
+	if err := s.reader().QueryRow(`SELECT png, taken FROM web_shot_history WHERE id=?`, id).Scan(&png, &taken); err != nil {
+		return nil, "", false
+	}
+	return png, taken, true
 }
 
 // GetShot returns a stored screenshot.

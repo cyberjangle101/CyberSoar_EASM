@@ -43,8 +43,12 @@ func TestUpdateFromSystemHealth(t *testing.T) {
 	if code, _, _ := admin.postRaw("/system/update/check", url.Values{}); code != 403 {
 		t.Errorf("update check without CSRF: %d", code)
 	}
-	if code, _, r := admin.post("/system/update/check", nil); code != 303 || !strings.HasPrefix(loc(r), "/health") {
+	if code, _, r := admin.post("/system/update/check", nil); code != 303 || !strings.HasPrefix(loc(r), "/health") || !strings.Contains(loc(r), "checked=1") {
 		t.Fatalf("update check: %d %s", code, loc(r))
+	}
+	// The result is repeated inside the Updates card, where the #updates anchor lands.
+	if _, body, _ := admin.get("/health?checked=1"); !strings.Contains(body, "Checked just now") || !strings.Contains(body, "version 1.9.0 is available") {
+		t.Error("the check result should be shown inside the Updates card")
 	}
 	for _, p := range []string{"/", "/findings", "/assets"} {
 		_, body, _ := admin.get(p)

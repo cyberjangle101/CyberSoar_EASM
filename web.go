@@ -55,6 +55,11 @@ type Session struct {
 	Need2FA     bool              // must enrol in two-factor before using anything else
 	PendingTOTP string            // secret being enrolled, not yet confirmed
 	Stash       map[string]string // add-form values kept after a validation error
+
+	// hash is this session's key in the sessions table (never the cookie token),
+	// and savedExpires is the expiry last written there (the idle timer slides).
+	hash         string
+	savedExpires time.Time
 }
 
 type failRec struct {
@@ -87,6 +92,9 @@ type Server struct {
 	stop     func()                 // shuts down an interactive run from System health (nil under a service manager and in tests)
 	restart  func()                 // after an update: starts the new program and stops this one (nil: restart by hand)
 	exePath  func() (string, error) // the program file an update replaces (tests point it at a temp file)
+	aiGap    time.Duration          // minimum pause between assistant questions per user
+	aiLast   map[int64]time.Time    // last assistant question time per user
+	apiLimit *rateLimiter           // per-token request limit for the API
 
 	dummyHash []byte
 }
@@ -96,6 +104,7 @@ var userRe = regexp.MustCompile(`^[A-Za-z0-9._-]{3,32}$`)
 // NewServer builds the web interface: templates, routes, security headers and session handling.
 func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*Server, error) {
 	s := &Server{store: store, eng: eng, log: log, boot: boot, sessions: map[string]*Session{}, fails: map[string]*failRec{},
+		aiGap: aiDefaultGap, aiLast: map[int64]time.Time{}, apiLimit: defaultAPILimiter(),
 		secure: boot.UsesTLS() || boot.SecureCookies}
 	h, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), bcrypt.DefaultCost)
 	s.dummyHash = h
@@ -151,7 +160,7 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 	}
 	s.tpl = map[string]*template.Template{}
-	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search"}
+	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant"}
 	for _, p := range pages {
 		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/layout.html", "web/templates/progress.html", "web/templates/triage.html", "web/templates/targetstable.html", "web/templates/domain.html", "web/templates/"+p+".html")
 		if err != nil {
@@ -225,6 +234,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", noDirListing(http.FileServer(http.FS(staticFS)))))
 	mux.Handle("POST /csp-report", &cspReports{log: s.log})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /metrics", s.metrics)
 
 	mux.HandleFunc("GET /setup", s.setupForm)
 	mux.HandleFunc("POST /setup", s.setupSubmit)
@@ -309,6 +319,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /account", s.auth(permView, s.accountView))
 	mux.HandleFunc("POST /account/theme", s.auth(permView, s.themeSet))
 	mux.HandleFunc("GET /search", s.auth(permView, s.search))
+	mux.HandleFunc("GET /assistant", s.auth(permView, s.assistantView))
+	mux.HandleFunc("POST /assistant", s.auth(permView, s.assistantAsk))
 	mux.HandleFunc("POST /account/password", s.auth(permView, s.accountPassword))
 	mux.HandleFunc("GET /account/2fa", s.auth(permView, s.twoFactorView))
 	mux.HandleFunc("POST /account/2fa/begin", s.auth(permView, s.twoFactorBegin))
@@ -390,7 +402,9 @@ func randToken(n int) string {
 // newSession creates a session and its CSRF token.
 func (s *Server) newSession(w http.ResponseWriter, u *User) *Session {
 	tok := randToken(32)
-	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: randToken(16), Expires: time.Now().Add(sessionIdle)}
+	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: randToken(16),
+		Expires: time.Now().Add(sessionIdle), hash: hashToken(tok)}
+	sess.savedExpires = sess.Expires
 	s.mu.Lock()
 	// opportunistic cleanup
 	for k, v := range s.sessions {
@@ -400,50 +414,106 @@ func (s *Server) newSession(w http.ResponseWriter, u *User) *Session {
 	}
 	s.sessions[tok] = sess
 	s.mu.Unlock()
+	// Persist it so a restart keeps people signed in (the token is stored hashed).
+	_ = s.store.SaveSession(sess.hash, u.ID, sess.CSRF, sess.Expires.UTC().Format(time.RFC3339))
+	s.store.PruneSessions(nowUTC())
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.secure, // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is on whenever the UI is served over TLS; plain-HTTP mode could not send it back
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionIdle.Seconds())})
 	return sess
 }
 
-// lookupSession finds a valid, unexpired session from the cookie.
+// lookupSession finds a valid, unexpired session from the cookie. A session
+// missing from memory is looked up in the database: it may have survived a
+// restart, and then the account is checked again before it is trusted.
 func (s *Server) lookupSession(r *http.Request) *Session {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
 		return nil
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	sess := s.sessions[c.Value]
-	if sess == nil {
-		return nil
-	}
-	if time.Now().After(sess.Expires) {
+	if sess != nil && time.Now().After(sess.Expires) {
+		// Expired here is expired: do not let the stored copy revive it.
 		delete(s.sessions, c.Value)
+		s.mu.Unlock()
+		s.store.DeleteSession(sess.hash)
 		return nil
 	}
+	s.mu.Unlock()
+	if sess == nil {
+		sess = s.restoreSession(c.Value)
+		if sess == nil {
+			return nil
+		}
+	}
+	s.mu.Lock()
 	sess.Expires = time.Now().Add(sessionIdle)
+	// Slide the stored expiry too, at most twice per idle window.
+	refresh := time.Until(sess.savedExpires) < sessionIdle/2
+	s.mu.Unlock()
+	if refresh {
+		if err := s.store.SaveSession(sess.hash, sess.UserID, sess.CSRF, sess.Expires.UTC().Format(time.RFC3339)); err == nil {
+			s.mu.Lock()
+			sess.savedExpires = sess.Expires
+			s.mu.Unlock()
+		}
+	}
 	return sess
 }
 
-// dropSessionsFor ends every session of a user.
-func (s *Server) dropSessionsFor(userID int64) {
+// restoreSession rebuilds a session from the database after a restart.
+func (s *Server) restoreSession(tok string) *Session {
+	hash := hashToken(tok)
+	uid, csrf, exp, ok := s.store.LoadSession(hash)
+	if !ok {
+		return nil
+	}
+	expires, err := time.Parse(time.RFC3339, exp)
+	if err != nil || time.Now().After(expires) {
+		s.store.DeleteSession(hash)
+		return nil
+	}
+	u, err := s.store.GetUser(uid)
+	if err != nil || u.Disabled {
+		s.store.DeleteSession(hash)
+		return nil
+	}
+	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: csrf,
+		Expires: time.Now().Add(sessionIdle), hash: hash, savedExpires: expires}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if cur := s.sessions[tok]; cur != nil { // another request restored it first
+		return cur
+	}
+	s.sessions[tok] = sess
+	return sess
+}
+
+// dropSessionsFor ends every session of a user, in memory and stored.
+func (s *Server) dropSessionsFor(userID int64) {
+	s.mu.Lock()
 	for k, v := range s.sessions {
 		if v.UserID == userID {
 			delete(s.sessions, k)
 		}
 	}
+	s.mu.Unlock()
+	s.store.DeleteSessionsForUser(userID)
 }
 
 // dropOtherSessionsFor ends every session of a user except the one making the change.
 func (s *Server) dropOtherSessionsFor(userID int64, keep *Session) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var hashes []string
 	for k, v := range s.sessions {
 		if v.UserID == userID && v != keep {
+			hashes = append(hashes, v.hash)
 			delete(s.sessions, k)
 		}
+	}
+	s.mu.Unlock()
+	for _, h := range hashes {
+		s.store.DeleteSession(h)
 	}
 }
 
@@ -759,6 +829,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess *Session) {
 		s.mu.Lock()
 		delete(s.sessions, c.Value)
 		s.mu.Unlock()
+		s.store.DeleteSession(hashToken(c.Value))
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode}) // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure follows TLS, see newSession
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -1423,8 +1494,13 @@ func (s *Server) reportError(w http.ResponseWriter, r *http.Request, sess *Sessi
 	s.serverError(w, r, sess, err)
 }
 
-// reportOpts reads the severity filter from the query string.
-func reportOpts(r *http.Request) ReportOpts { return ParseSeverityFilter(r.URL.Query()["sev"]) }
+// reportOpts reads the severity filter from the query string and adds the
+// exploitation context (EPSS / CISA KEV) to the findings the report shows.
+func (s *Server) reportOpts(r *http.Request) ReportOpts {
+	o := ParseSeverityFilter(r.URL.Query()["sev"])
+	o.DetailNote = s.eng.cveNote
+	return o
+}
 
 // reportQuery is the query string that reproduces the current report selection.
 func reportQuery(root string, days int, o ReportOpts) string {
@@ -1442,7 +1518,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, sess *Session) {
 		s.reportError(w, r, sess, err)
 		return
 	}
-	opts := reportOpts(r)
+	opts := s.reportOpts(r)
 	rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 300, opts)
 	if err != nil {
 		s.serverError(w, r, sess, err)
@@ -1462,7 +1538,7 @@ func (s *Server) reportPDF(w http.ResponseWriter, r *http.Request, sess *Session
 		s.reportError(w, r, sess, err)
 		return
 	}
-	rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200, reportOpts(r))
+	rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200, s.reportOpts(r))
 	if err != nil {
 		s.serverError(w, r, sess, err)
 		return
@@ -1491,7 +1567,7 @@ func (s *Server) reportCSV(kind string) authed {
 			s.reportError(w, r, sess, err)
 			return
 		}
-		rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200000, reportOpts(r))
+		rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200000, s.reportOpts(r))
 		if err != nil {
 			s.serverError(w, r, sess, err)
 			return
@@ -1514,7 +1590,7 @@ func (s *Server) reportJSON(w http.ResponseWriter, r *http.Request, sess *Sessio
 		s.reportError(w, r, sess, err)
 		return
 	}
-	rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200000, reportOpts(r))
+	rep, err := BuildReportOpts(s.store, root, time.Now().Add(-time.Duration(days)*24*time.Hour), 200000, s.reportOpts(r))
 	if err != nil {
 		s.serverError(w, r, sess, err)
 		return
@@ -1581,6 +1657,7 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	str := func(n string) string { return strings.TrimSpace(r.PostFormValue(n)) }
 	s.AlertImmediateSeverity, s.DigestFrequency = str("alert_immediate_severity"), str("digest_frequency")
 	s.PublicURL, s.OrgName, s.UpdateCheck = str("public_url"), r.PostFormValue("org_name"), on("update_check")
+	s.UpdateAutoInstall = on("update_auto_install")
 	s.SMTPHost, s.SMTPSecurity, s.SMTPUsername = str("smtp_host"), str("smtp_security"), str("smtp_username")
 	s.SMTPFrom, s.SMTPSubjectPrefix = str("smtp_from"), r.PostFormValue("smtp_subject_prefix")
 	s.DNSResolvers = splitList(r.PostFormValue("dns_resolvers"), true)
@@ -1588,6 +1665,8 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.AlertBaselineSummary, s.AlertCerts, s.AlertTXT = on("alert_baseline_summary"), on("alert_certs"), on("alert_txt")
 	s.AlertRemovals = on("alert_removals")
 	s.Require2FA, s.MCPEnabled = on("require_2fa"), on("mcp_enabled")
+	s.AIMode, s.AIBaseURL, s.AIModel = str("ai_mode"), str("ai_base_url"), str("ai_model")
+	s.AIManagedModelURL, s.AIManagedModelSHA = str("ai_managed_model_url"), str("ai_managed_model_sha")
 	s.ActiveChecks, s.ActiveForeign, s.ActivePaths, s.ActiveBuckets = on("active_checks"), on("active_foreign"), on("active_paths"), on("active_buckets")
 	s.ActiveServices, s.ActiveSNMP = on("active_services"), on("active_snmp")
 	s.Screenshots, s.ChromePath = on("screenshots"), strings.TrimSpace(r.PostFormValue("chrome_path"))
@@ -1596,6 +1675,8 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.SMTPEnabled, s.SMTPInsecureSkipVerify = on("smtp_enabled"), on("smtp_insecure_skip_verify")
 	s.InternetDBEnabled, s.RDAPEnabled = on("internetdb_enabled"), on("rdap_enabled")
 	s.CertSpotterEnabled, s.URLScanEnabled, s.WaybackEnabled, s.THCEnabled = on("certspotter_enabled"), on("urlscan_enabled"), on("wayback_enabled"), on("thc_enabled")
+	s.SubdomainCenterEnabled, s.CommonCrawlEnabled, s.RapidDNSEnabled = on("subdomaincenter_enabled"), on("commoncrawl_enabled"), on("rapiddns_enabled")
+	s.ThreatMinerEnabled = on("threatminer_enabled")
 	s.DNSOverHTTPS, s.ISCEnabled, s.EPSSEnabled, s.KEVEnabled = on("dns_over_https"), on("isc_enabled"), on("epss_enabled"), on("kev_enabled")
 	s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled = on("tor_exit_enabled"), on("cloud_ranges_enabled"), on("takeover_feed_enabled")
 	s.ShodanEnabled, s.ShodanDomainLookup = on("shodan_enabled"), on("shodan_domain_lookup")
@@ -1622,6 +1703,7 @@ func (s *Server) settingsView(w http.ResponseWriter, r *http.Request, sess *Sess
 	s.render(w, r, sess, "settings", http.StatusOK, map[string]any{
 		"Title": "Settings", "Nav": "settings", "S": st, "HasPassword": s.eng.HasSMTPPassword(),
 		"HasShodan": s.eng.HasSecret(secretShodan), "HasCensys": s.eng.HasSecret(secretCensys), "HasVT": s.eng.HasSecret(secretVT), "HasHIBP": s.eng.HasSecret(secretHIBP), "HasGitHub": s.eng.HasSecret(secretGitHub), "HasOTX": s.eng.HasSecret(secretOTX), "HasNRD": s.eng.HasSecret(secretNRD),
+		"HasAI":     s.eng.HasSecret(secretAIToken),
 		"Resolvers": strings.Join(st.DNSResolvers, "\n"), "Recipients": strings.Join(st.SMTPTo, "\n"),
 		"Listen": s.listenView(), "Cert": s.certView(), "Backup": s.backupView(),
 		"MCP": s.mcpView(r, st),
@@ -1703,6 +1785,7 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request, sess *Sess
 		{secretGitHub, "github_token", "GitHub", next.GitHubEnabled},
 		{secretOTX, "otx_key", "AlienVault OTX", next.OTXEnabled},
 		{secretNRD, "nrd_feed_key", "Newly registered domains feed", false}, // optional: some feeds put the token in the address
+		{secretAIToken, "ai_token", "AI assistant", false},                  // optional: a local model needs no key
 	} {
 		val, wipe := strings.TrimSpace(r.PostFormValue(k.field)), r.PostFormValue(k.field+"_clear") == "on"
 		if val != "" && !apiKeyRe.MatchString(val) {

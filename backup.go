@@ -228,12 +228,42 @@ func WriteBackupFile(st *Store, v *Vault, dataDir, dir string, includeKey bool, 
 		_ = os.Remove(tmp)
 		return "", nil, err
 	}
+	if err := verifyBackupArchive(tmp); err != nil {
+		_ = os.Remove(tmp)
+		return "", nil, fmt.Errorf("the backup was written but does not read back correctly, so it was discarded: %w", err)
+	}
 	if err := os.Rename(tmp, final); err != nil {
 		_ = os.Remove(tmp)
 		return "", nil, err
 	}
 	pruneBackups(dir, keep)
 	return final, m, nil
+}
+
+// verifyBackupArchive re-reads a written backup and checks the snapshot against
+// the manifest, so a bad disk or a truncated file is caught now, not at restore time.
+func verifyBackupArchive(path string) error {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return fmt.Errorf("the backup file cannot be read back: %w", err)
+	}
+	defer func() { _ = zr.Close() }()
+	files := map[string]*zip.File{}
+	for _, f := range zr.File {
+		files[f.Name] = f
+	}
+	mf, db := files[manifestName], files["easm.db"]
+	if mf == nil || db == nil {
+		return errors.New("the written backup is missing its manifest or snapshot")
+	}
+	var m BackupManifest
+	if err := readZipJSON(mf, &m); err != nil {
+		return err
+	}
+	if err := verifyZipFile(db, m.DBSHA256, m.DBBytes); err != nil {
+		return err
+	}
+	return nil
 }
 
 // BackupFile is one existing backup, for the list on the Settings page.

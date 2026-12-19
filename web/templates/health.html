@@ -59,6 +59,7 @@
 {{if .IsAdmin}}
 <section class="card" id="updates">
   <h2>Updates</h2>
+  {{if .CheckedNow}}<p class="flash good" role="status">Checked just now: {{if .Upd.Err}}the check failed ({{.Upd.Err}}){{else if .Upd.Available}}version {{.Upd.Latest.Version}} is available{{else}}you are running the latest version{{end}}.</p>{{end}}
   {{with .Upd}}
     {{if .Err}}<p><span class="badge warn">Check failed</span> {{.Err}}</p>
     {{else if .Available}}<p><span class="badge info">Version {{.Latest.Version}} available</span> You are running {{$.Version}}. Released {{.Latest.Published.Format "2006-01-02"}} · <a href="{{.Latest.URL}}" rel="noopener noreferrer">release page</a></p>

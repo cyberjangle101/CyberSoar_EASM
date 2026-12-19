@@ -166,6 +166,10 @@ func OpenEncryptedStore(path string, key []byte, log *slog.Logger) (*Store, erro
 	if err != nil {
 		return nil, wrapKeyError(err)
 	}
+	if err := st.enableReadPool(key); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 	return st, nil
 }
 

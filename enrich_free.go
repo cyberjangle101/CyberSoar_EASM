@@ -158,6 +158,17 @@ type epssScore struct {
 	At    time.Time
 }
 
+// epssCached returns the cached EPSS score for a CVE, if one was fetched.
+func epssCached(cve string) (float64, bool) {
+	epssCache.Lock()
+	defer epssCache.Unlock()
+	s, ok := epssCache.m[strings.ToUpper(cve)]
+	if !ok || time.Since(s.At) >= 24*time.Hour {
+		return 0, false
+	}
+	return s.Score, true
+}
+
 // EPSS returns FIRST's probability (0-1) that each CVE is exploited in the next 30 days.
 // CVEs it does not know are left out. A failure returns what is cached.
 func (e *Enricher) EPSS(ctx context.Context, cves []string) (map[string]float64, error) {

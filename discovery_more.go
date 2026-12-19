@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -195,6 +198,121 @@ func parseWayback(r io.Reader) ([]string, error) {
 			seen[h] = true
 			hosts = append(hosts, h)
 		}
+	}
+	return hosts, nil
+}
+
+// api.subdomain.center: a free aggregated subdomain list, one JSON array, no key.
+func (d *Discoverer) fetchSubdomainCenter(ctx context.Context, root string) ([]string, error) {
+	u := d.urls.subdomaincenter + "?domain=" + url.QueryEscape(root)
+	return d.fetchHosts(ctx, "subdomaincenter", u, nil, parseSubdomainCenter)
+}
+
+// parseSubdomainCenter reads the plain JSON array of names.
+func parseSubdomainCenter(r io.Reader) ([]string, error) {
+	var names []string
+	if err := json.NewDecoder(r).Decode(&names); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// Common Crawl: the newest index collection is asked for every archived URL of
+// the domain, which surfaces hosts that no certificate ever named. Two requests:
+// the collection list, then one index query with a hard limit.
+const commonCrawlLimit = 10000
+
+func (d *Discoverer) fetchCommonCrawl(ctx context.Context, root string) ([]string, error) {
+	var indexes []struct {
+		ID     string `json:"id"`
+		CDXAPI string `json:"cdx-api"`
+	}
+	err := d.getWithRetry(ctx, "commoncrawl", d.urls.commoncrawl+"collinfo.json", nil, 2, 10*time.Second, time.Minute, 60*time.Second, func(r io.Reader) error {
+		indexes = nil
+		return json.NewDecoder(r).Decode(&indexes)
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The list is newest first.
+	var api string
+	for _, ix := range indexes {
+		if ix.CDXAPI != "" {
+			api = ix.CDXAPI
+			break
+		}
+	}
+	if api == "" {
+		return nil, errors.New("common crawl lists no index collection")
+	}
+	u := api + "?url=" + url.QueryEscape("*."+root) + "&output=json&fl=url&limit=" + strconv.Itoa(commonCrawlLimit)
+	return d.fetchHosts(ctx, "commoncrawl", u, nil, parseCommonCrawl)
+}
+
+// parseCommonCrawl reads the JSON-lines index answer (one object per archived URL).
+// A "no captures" answer is plain text and simply yields nothing.
+func parseCommonCrawl(r io.Reader) ([]string, error) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	seen := map[string]bool{}
+	var hosts []string
+	for sc.Scan() {
+		var row struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal(sc.Bytes(), &row) != nil || row.URL == "" {
+			continue
+		}
+		u, err := url.Parse(row.URL)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		h := strings.ToLower(u.Hostname())
+		if !seen[h] {
+			seen[h] = true
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts, sc.Err()
+}
+
+// ThreatMiner: passive DNS names, a plain JSON answer, no key.
+func (d *Discoverer) fetchThreatMiner(ctx context.Context, root string) ([]string, error) {
+	u := d.urls.threatminer + "?q=" + url.QueryEscape(root) + "&rt=5"
+	return d.fetchHosts(ctx, "threatminer", u, nil, parseThreatMiner)
+}
+
+// parseThreatMiner reads {"status_code":"200","results":["a.example.com"]}.
+// It answers 404 with "No DNS entries found" for unknown domains, which yields none.
+func parseThreatMiner(r io.Reader) ([]string, error) {
+	var res struct {
+		Results []string `json:"results"`
+	}
+	if err := json.NewDecoder(r).Decode(&res); err != nil {
+		return nil, err
+	}
+	return res.Results, nil
+}
+
+// RapidDNS: a free page with a table of names. It is HTML, so the parser accepts
+// only table cells that look exactly like a host name; the merge then keeps the
+// ones inside the monitored domain. Off by default because the page can change.
+var rapidDNSCellRe = regexp.MustCompile(`(?i)<td>((?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{1,62})</td>`)
+
+func (d *Discoverer) fetchRapidDNS(ctx context.Context, root string) ([]string, error) {
+	u := d.urls.rapiddns + url.PathEscape(root) + "?full=1"
+	return d.fetchHosts(ctx, "rapiddns", u, nil, parseRapidDNS)
+}
+
+// parseRapidDNS collects the host-looking table cells.
+func parseRapidDNS(r io.Reader) ([]string, error) {
+	b, err := io.ReadAll(io.LimitReader(r, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	var hosts []string
+	for _, m := range rapidDNSCellRe.FindAllStringSubmatch(string(b), -1) {
+		hosts = append(hosts, m[1])
 	}
 	return hosts, nil
 }

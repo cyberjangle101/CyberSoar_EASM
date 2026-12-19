@@ -45,26 +45,45 @@ type Settings struct {
 	// UpdateCheck asks GitHub once a day whether a newer release exists (it only tells
 	// administrators; installing is always their decision).
 	UpdateCheck bool
+	// UpdateAutoInstall lets the daily check install a newer release by itself (after a
+	// backup). It takes effect at the next restart; off by default.
+	UpdateAutoInstall bool
 
 	// MCPEnabled lets AI assistants connect to /mcp with an API token (Settings → AI
 	// assistants). Off refuses every MCP request; the REST API is not affected.
 	MCPEnabled bool
+
+	// AI assistant (optional): an OpenAI-compatible chat endpoint used to summarise
+	// findings and answer questions about the stored data. It only ever reads.
+	// AIMode: "" (off), "server" (AIBaseURL, a base such as http://127.0.0.1:11434/v1)
+	// or "managed" (the agent runs a small local model itself; nothing to install).
+	AIMode    string
+	AIBaseURL string
+	AIModel   string
+	// The managed local model (AIMode "managed"). When empty, the model pinned
+	// into this build is used; an administrator may point it at another GGUF file.
+	AIManagedModelURL string
+	AIManagedModelSHA string
 
 	// Reporting digest email
 	DigestFrequency string // off | daily | weekly
 	DigestHour      int    // 0-23, server local time
 
 	// Passive sources
-	CrtShEnabled        bool
-	CrtShTimeoutSeconds int
-	CrtShMaxAttempts    int
-	HackerTargetEnabled bool
-	OTXEnabled          bool
-	AnubisEnabled       bool
-	CertSpotterEnabled  bool // second Certificate Transparency search (no key)
-	URLScanEnabled      bool // names in public urlscan.io scans (no key)
-	WaybackEnabled      bool // names in Wayback Machine archived URLs (no key; slow)
-	THCEnabled          bool // names in the ip.thc.org dataset (no key)
+	CrtShEnabled           bool
+	CrtShTimeoutSeconds    int
+	CrtShMaxAttempts       int
+	HackerTargetEnabled    bool
+	OTXEnabled             bool
+	AnubisEnabled          bool
+	CertSpotterEnabled     bool // second Certificate Transparency search (no key)
+	URLScanEnabled         bool // names in public urlscan.io scans (no key)
+	WaybackEnabled         bool // names in Wayback Machine archived URLs (no key; slow)
+	THCEnabled             bool // names in the ip.thc.org dataset (no key)
+	SubdomainCenterEnabled bool // names from api.subdomain.center (no key)
+	CommonCrawlEnabled     bool // hosts in the Common Crawl web index (no key)
+	RapidDNSEnabled        bool // names from the RapidDNS page (no key; HTML, off by default)
+	ThreatMinerEnabled     bool // names from ThreatMiner passive DNS (no key)
 
 	// DNS
 	DNSResolvers      []string
@@ -147,6 +166,7 @@ func DefaultSettings() Settings {
 
 		UpdateCheck: true,
 		MCPEnabled:  true, // still needs a token, which only a signed-in user can create
+		AIBaseURL:   "http://127.0.0.1:11434/v1",
 
 		AlertMinEvents:         1,
 		AlertImmediateSeverity: "high",
@@ -162,16 +182,20 @@ func DefaultSettings() Settings {
 		DigestFrequency: "weekly",
 		DigestHour:      8,
 
-		CrtShEnabled:        true,
-		CrtShTimeoutSeconds: 120,
-		CrtShMaxAttempts:    5,
-		HackerTargetEnabled: true,
-		OTXEnabled:          false, // needs a free API key since OTX closed anonymous passive DNS
-		AnubisEnabled:       false, // jonlu.ca sits behind a Cloudflare bot challenge that refuses non-browser clients
-		CertSpotterEnabled:  true,
-		URLScanEnabled:      true,
-		WaybackEnabled:      false, // the archive is slow and often times out for large domains
-		THCEnabled:          true,
+		CrtShEnabled:           true,
+		CrtShTimeoutSeconds:    120,
+		CrtShMaxAttempts:       5,
+		HackerTargetEnabled:    true,
+		OTXEnabled:             false, // needs a free API key since OTX closed anonymous passive DNS
+		AnubisEnabled:          false, // jonlu.ca sits behind a Cloudflare bot challenge that refuses non-browser clients
+		CertSpotterEnabled:     true,
+		URLScanEnabled:         true,
+		WaybackEnabled:         false, // the archive is slow and often times out for large domains
+		THCEnabled:             true,
+		SubdomainCenterEnabled: true,
+		CommonCrawlEnabled:     true,
+		RapidDNSEnabled:        false, // the page is HTML and can change shape; on request only
+		ThreatMinerEnabled:     true,
 
 		DNSResolvers:      []string{"1.1.1.1:53", "8.8.8.8:53"},
 		DNSWorkers:        20,
@@ -361,6 +385,42 @@ func (s *Settings) Normalize() error {
 			return fmt.Errorf("Recipient %q: %w", r, err) //nolint:staticcheck // shown verbatim in the settings form
 		}
 	}
+	// AI assistant: the address is validated even while off, so a typo is caught when saved.
+	s.AIMode = strings.ToLower(strings.TrimSpace(s.AIMode))
+	switch s.AIMode {
+	case "", "server", "managed":
+	default:
+		return errors.New(`AI assistant: the mode must be off, "server" or "managed"`)
+	}
+	s.AIBaseURL = strings.TrimSpace(s.AIBaseURL)
+	s.AIModel = strings.TrimSpace(s.AIModel)
+	if s.AIBaseURL != "" {
+		if _, err := aiEndpoint(s.AIBaseURL); err != nil {
+			return fmt.Errorf("AI assistant address: %w", err)
+		}
+	}
+	if s.AIMode == "server" {
+		switch {
+		case s.AIBaseURL == "":
+			return errors.New("AI assistant: enter the model server address (for example http://127.0.0.1:11434/v1)")
+		case s.AIModel == "":
+			return errors.New("AI assistant: enter the model name (the server lists them, for example ollama list)")
+		}
+	}
+	s.AIManagedModelURL = strings.TrimSpace(s.AIManagedModelURL)
+	s.AIManagedModelSHA = strings.ToLower(strings.TrimSpace(s.AIManagedModelSHA))
+	if (s.AIManagedModelURL == "") != (s.AIManagedModelSHA == "") {
+		return errors.New("AI assistant: give both the local model address and its SHA-256, or neither")
+	}
+	if s.AIManagedModelURL != "" {
+		u, err := url.Parse(s.AIManagedModelURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return errors.New("AI assistant: the local model address must be an https address")
+		}
+		if len(s.AIManagedModelSHA) != 64 || strings.Trim(s.AIManagedModelSHA, "0123456789abcdef") != "" {
+			return errors.New("AI assistant: the local model SHA-256 must be 64 hex characters")
+		}
+	}
 	return nil
 }
 
@@ -383,13 +443,17 @@ func (s Settings) RuntimeWith(sec Secrets) *Config {
 				Enabled: s.CrtShEnabled, Timeout: time.Duration(s.CrtShTimeoutSeconds) * time.Second,
 				MaxAttempts: s.CrtShMaxAttempts, BaseBackoff: 5 * time.Second, MaxBackoff: 2 * time.Minute,
 			},
-			HackerTarget: Toggle{s.HackerTargetEnabled},
-			Anubis:       Toggle{s.AnubisEnabled},
-			CertSpotter:  Toggle{s.CertSpotterEnabled},
-			URLScan:      Toggle{s.URLScanEnabled},
-			Wayback:      Toggle{s.WaybackEnabled},
-			THC:          Toggle{s.THCEnabled},
-			UserAgent:    "easm-agent/" + version + " (+defensive attack-surface monitoring)",
+			HackerTarget:    Toggle{s.HackerTargetEnabled},
+			Anubis:          Toggle{s.AnubisEnabled},
+			CertSpotter:     Toggle{s.CertSpotterEnabled},
+			URLScan:         Toggle{s.URLScanEnabled},
+			Wayback:         Toggle{s.WaybackEnabled},
+			THC:             Toggle{s.THCEnabled},
+			SubdomainCenter: Toggle{s.SubdomainCenterEnabled},
+			CommonCrawl:     Toggle{s.CommonCrawlEnabled},
+			RapidDNS:        Toggle{s.RapidDNSEnabled},
+			ThreatMiner:     Toggle{s.ThreatMinerEnabled},
+			UserAgent:       "easm-agent/" + version + " (+defensive attack-surface monitoring)",
 		},
 		DNS: DNSCfg{
 			Resolvers: s.DNSResolvers, Workers: s.DNSWorkers, QPS: s.DNSQPS,

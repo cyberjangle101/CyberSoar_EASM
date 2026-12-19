@@ -277,6 +277,41 @@ func TestRestoreKeepsExistingCustomCertAndChecksSizes(t *testing.T) {
 	}
 }
 
+func TestBackupFileReadsBackCorrectly(t *testing.T) {
+	h := newHarness(t)
+	h.addTarget("alpha.test", "")
+	dir := t.TempDir()
+	path, _, err := WriteBackupFile(h.store, h.vault, h.dir, dir, false, 3, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyBackupArchive(path); err != nil {
+		t.Fatalf("a freshly written backup must verify: %v", err)
+	}
+	// A tampered snapshot must be caught by the read-back check.
+	var buf bytes.Buffer
+	if _, err := WriteBackup(h.store, h.vault, h.dir, false, &buf, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	files := readZip(t, buf.Bytes())
+	files["easm.db"][len(files["easm.db"])/2] ^= 0xff
+	var tam bytes.Buffer
+	zw := zip.NewWriter(&tam)
+	for n, c := range files {
+		w, _ := zw.Create(n)
+		_, _ = w.Write(c)
+	}
+	_ = zw.Close()
+	tp := filepath.Join(t.TempDir(), "tampered.zip")
+	_ = os.WriteFile(tp, tam.Bytes(), 0o600)
+	if err := verifyBackupArchive(tp); err == nil {
+		t.Fatal("a tampered backup passed the read-back check")
+	}
+	if err := verifyBackupArchive(filepath.Join(t.TempDir(), "missing.zip")); err == nil {
+		t.Fatal("a missing file passed the read-back check")
+	}
+}
+
 func TestBackupRetentionTouchesOnlyBackups(t *testing.T) {
 	h := newHarness(t)
 	dir := t.TempDir()

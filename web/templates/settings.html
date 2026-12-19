@@ -8,7 +8,8 @@
     <h2>Organisation</h2>
     <div class="grid">
       <label class="wide">Organisation name <input name="org_name" value="{{.S.OrgName}}" maxlength="120" autocomplete="organization" placeholder="e.g. Acme Ltd"><span class="hint">Shown at the top of every report, with the domains it covers and who prepared it.</span></label>
-      <label class="check wide"><input type="checkbox" name="update_check" {{if .S.UpdateCheck}}checked{{end}}> Check for new versions once a day <span class="hint">Asks GitHub for the latest release and tells administrators on System health. Nothing is installed until an administrator chooses to.</span></label>
+      <label class="check wide"><input type="checkbox" name="update_check" {{if .S.UpdateCheck}}checked{{end}}> Check for new versions once a day <span class="hint">Asks GitHub for the latest release and tells administrators on System health.</span></label>
+      <label class="check wide"><input type="checkbox" name="update_auto_install" {{if .S.UpdateAutoInstall}}checked{{end}}> Install new versions automatically <span class="hint">When the daily check finds one, the agent takes a backup, verifies the signed download and installs it. It runs from the next start; the previous version is kept for <span class="mono">easm-agent -rollback</span>. Off by default.</span></label>
     </div>
   </section>
 
@@ -109,6 +110,10 @@
       <label class="check"><input type="checkbox" name="anubis_enabled" {{if .S.AnubisEnabled}}checked{{end}}> Anubis subdomain dataset <span class="hint">Currently unusable: jonlu.ca answers automated clients with a Cloudflare bot challenge.</span></label>
       <label class="check"><input type="checkbox" name="certspotter_enabled" {{if .S.CertSpotterEnabled}}checked{{end}}> CertSpotter <span class="hint">Free, no key (100 requests an hour). A second Certificate Transparency search, so a scan is still complete when crt.sh is down.</span></label>
       <label class="check"><input type="checkbox" name="urlscan_enabled" {{if .S.URLScanEnabled}}checked{{end}}> urlscan.io <span class="hint">Free, no key. Names seen in public scans, including hosts that never had a certificate.</span></label>
+      <label class="check"><input type="checkbox" name="subdomaincenter_enabled" {{if .S.SubdomainCenterEnabled}}checked{{end}}> Subdomain Center <span class="hint">Free, no key. An aggregated list of names collected from many public sources.</span></label>
+      <label class="check"><input type="checkbox" name="commoncrawl_enabled" {{if .S.CommonCrawlEnabled}}checked{{end}}> Common Crawl web index <span class="hint">Free, no key. Hosts seen in archived web pages, so forgotten ones show up too. Up to 10,000 archived URLs per scan.</span></label>
+      <label class="check"><input type="checkbox" name="rapiddns_enabled" {{if .S.RapidDNSEnabled}}checked{{end}}> RapidDNS <span class="hint">Free, no key, off by default. The page is HTML and may change without notice; only host-shaped table cells inside your domain are kept.</span></label>
+      <label class="check"><input type="checkbox" name="threatminer_enabled" {{if .S.ThreatMinerEnabled}}checked{{end}}> ThreatMiner <span class="hint">Free, no key. Passive DNS names collected from many public sources.</span></label>
       <label class="check"><input type="checkbox" name="wayback_enabled" {{if .S.WaybackEnabled}}checked{{end}}> Wayback Machine <span class="hint">Free, no key. Names in archived URLs, which surfaces forgotten hosts. Slow, and often times out for large domains.</span></label>
       <label class="check"><input type="checkbox" name="thc_enabled" {{if .S.THCEnabled}}checked{{end}}> ip.thc.org <span class="hint">Free, no key. A large dataset of names from passive DNS, certificates and scans. Up to 10 requests per domain, two seconds apart.</span></label>
       <label>crt.sh timeout per attempt (seconds) <input name="crtsh_timeout_seconds" inputmode="numeric" value="{{.S.CrtShTimeoutSeconds}}"></label>
@@ -219,6 +224,28 @@
       <label class="check"><input type="checkbox" name="asn_enabled" {{if .S.ASNEnabled}}checked{{end}}> Map addresses to ASN / organisation (Team Cymru DNS)</label>
       <label class="check"><input type="checkbox" name="asn_bgpview_fallback" {{if .S.ASNBGPViewFallback}}checked{{end}}> Fall back to RIPEstat if Team Cymru fails</label>
     </div>
+  </section>
+
+  <section class="card" id="assistant">
+    <h2>AI assistant {{if .S.AIMode}}<span class="badge good">on</span>{{else}}<span class="badge">off</span>{{end}}</h2>
+    <p class="muted">An optional helper inside this console (the <a href="/assistant">Assistant</a> page): it summarises findings and answers questions such as <em>&ldquo;what are my worst open findings?&rdquo;</em> or <em>&ldquo;where do I see the certificate for mail.example.com?&rdquo;</em>. Whatever you choose, simple questions (summaries, severity or domain filters, recent changes) are answered locally from the stored data with no model at all. It can only read: it cannot start scans or change anything.</p>
+    <div class="grid">
+      <label class="wide">How the assistant runs
+        <select name="ai_mode">
+          <option value="" {{if eq .S.AIMode ""}}selected{{end}}>Local answers only (no model)</option>
+          <option value="managed" {{if eq .S.AIMode "managed"}}selected{{end}}>Run a small model locally, downloaded by the agent (nothing to install)</option>
+          <option value="server" {{if eq .S.AIMode "server"}}selected{{end}}>An OpenAI-compatible model server I configure</option>
+        </select>
+        <span class="hint">The local model is fetched once into the data folder and started only when needed; it needs a few GB of disk and memory. A configured server can be Ollama on this computer or a hosted service.</span>
+      </label>
+      <label class="wide">Model server address <input name="ai_base_url" value="{{.S.AIBaseURL}}" placeholder="http://127.0.0.1:11434/v1"><span class="hint">Only used with &ldquo;a model server I configure&rdquo;. Ollama uses <span class="mono">http://127.0.0.1:11434/v1</span>. Cleartext http is only accepted for this computer or your own network.</span></label>
+      <label>Model <input name="ai_model" value="{{.S.AIModel}}" placeholder="llama3.2"><span class="hint">A model the server has, for example from <span class="mono">ollama list</span>.</span></label>
+      <label class="wide">Local model file (optional) <input name="ai_managed_model_url" value="{{.S.AIManagedModelURL}}" placeholder="https://example.com/model.gguf"><span class="hint">Only for &ldquo;run a small model locally&rdquo;: a GGUF file the agent downloads once into its data folder. Leave empty to use the model this build pins.</span></label>
+      <label>Its SHA-256 <input name="ai_managed_model_sha" value="{{.S.AIManagedModelSHA}}" placeholder="64 hex characters"><span class="hint">Checked before the file is used; required together with an address.</span></label>
+      <label>API key (optional) <input type="password" name="ai_token" autocomplete="new-password" placeholder="{{if .HasAI}}(saved; leave blank to keep){{else}}(not needed for a local model){{end}}"></label>
+      <label class="check"><input type="checkbox" name="ai_token_clear"> Remove the saved key</label>
+    </div>
+    <p class="muted small">With a hosted service, what the assistant reads (host names, findings) is sent to that provider under its terms. A local model keeps it on this computer.</p>
   </section>
 
   {{with .MCP}}
@@ -372,3 +399,4 @@
   </div>
 </section>
 {{end}}
+

@@ -14,7 +14,7 @@ type recRow struct{ Root, Host, Type, Value, First, Last string }
 
 // scanRecs runs a DNS-record query.
 func (s *Store) scanRecs(q string, args ...any) ([]recRow, error) {
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.reader().Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ type hostRow struct{ Root, Sources, First, Last string }
 
 // HostRows returns the entries for a host name.
 func (s *Store) HostRows(host string) ([]hostRow, error) {
-	rows, err := s.db.Query(`SELECT root,sources,first_seen,last_seen FROM subdomains WHERE host=?`, host)
+	rows, err := s.reader().Query(`SELECT root,sources,first_seen,last_seen FROM subdomains WHERE host=?`, host)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ type svcRow struct {
 
 // ServicesOfIP returns the open services reported for an address.
 func (s *Store) ServicesOfIP(ip string) ([]svcRow, error) {
-	rows, err := s.db.Query(`SELECT ip,port,transport,source,product,first_seen,last_seen FROM services WHERE ip=? ORDER BY port, source`, ip)
+	rows, err := s.reader().Query(`SELECT ip,port,transport,source,product,first_seen,last_seen FROM services WHERE ip=? ORDER BY port, source`, ip)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +94,7 @@ type intelRow struct{ Source, Hostnames, Tags, CPEs, Vulns, Org, OS, Fetched str
 
 // IntelOfIP returns the stored per-source intelligence for an address.
 func (s *Store) IntelOfIP(ip string) ([]intelRow, error) {
-	rows, err := s.db.Query(`SELECT source,hostnames,tags,cpes,vulns,org,os,fetched FROM intel WHERE ip=? ORDER BY source`, ip)
+	rows, err := s.reader().Query(`SELECT source,hostnames,tags,cpes,vulns,org,os,fetched FROM intel WHERE ip=? ORDER BY source`, ip)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ type asnRow struct {
 // ASNOfIP returns the cached owner of an address regardless of age.
 func (s *Store) ASNOfIP(ip string) (*asnRow, error) {
 	var a asnRow
-	err := s.db.QueryRow(`SELECT asn,prefix,country,org,fetched FROM asn_cache WHERE ip=?`, ip).Scan(&a.ASN, &a.Prefix, &a.Country, &a.Org, &a.Got)
+	err := s.reader().QueryRow(`SELECT asn,prefix,country,org,fetched FROM asn_cache WHERE ip=?`, ip).Scan(&a.ASN, &a.Prefix, &a.Country, &a.Org, &a.Got)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -132,7 +132,7 @@ type certRow struct {
 
 // scanCerts runs a certificate query.
 func (s *Store) scanCerts(q string, args ...any) ([]certRow, error) {
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.reader().Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +197,7 @@ func nameCovers(cert, host string) bool {
 func (s *Store) DomainInfoByName(domain string) (*DomainInfo, string, error) {
 	var d DomainInfo
 	var st, ns, root string
-	err := s.db.QueryRow(`SELECT domain,registrar,created,expires,updated,status,nameservers,fetched,root FROM domain_info WHERE domain=?`, domain).
+	err := s.reader().QueryRow(`SELECT domain,registrar,created,expires,updated,status,nameservers,fetched,root FROM domain_info WHERE domain=?`, domain).
 		Scan(&d.Domain, &d.Registrar, &d.Created, &d.Expires, &d.Updated, &st, &ns, &d.Fetched, &root)
 	if err == sql.ErrNoRows {
 		return nil, "", nil
@@ -214,7 +214,7 @@ func (s *Store) DomainInfoByName(domain string) (*DomainInfo, string, error) {
 // GetRDNS returns a cached reverse-DNS answer younger than ttl.
 func (s *Store) GetRDNS(ip string, ttl time.Duration) (string, bool) {
 	var ptr, fetched string
-	if err := s.db.QueryRow(`SELECT ptr,fetched FROM rdns WHERE ip=?`, ip).Scan(&ptr, &fetched); err != nil {
+	if err := s.reader().QueryRow(`SELECT ptr,fetched FROM rdns WHERE ip=?`, ip).Scan(&ptr, &fetched); err != nil {
 		return "", false
 	}
 	t, err := time.Parse(time.RFC3339, fetched)
@@ -231,7 +231,7 @@ func (s *Store) PutRDNS(ip, ptr string) {
 
 // VulnIPs lists, for one CVE, the monitored IPs whose intelligence mentions it.
 func (s *Store) VulnIPs(cve string) ([]string, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT ip, vulns FROM intel`)
+	rows, err := s.reader().Query(`SELECT DISTINCT ip, vulns FROM intel`)
 	if err != nil {
 		return nil, err
 	}

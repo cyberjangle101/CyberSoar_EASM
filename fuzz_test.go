@@ -9,6 +9,8 @@ package main
 // where one exists (e.g. discovered hosts always stay inside the monitored domain).
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -56,6 +58,10 @@ func FuzzParseHostLists(f *testing.F) {
 		_, _ = parseHackerTarget(strings.NewReader(body))
 		_, _ = parseOTX(strings.NewReader(body))
 		_, _ = parseAnubis(strings.NewReader(body))
+		_, _ = parseSubdomainCenter(strings.NewReader(body))
+		_, _ = parseCommonCrawl(strings.NewReader(body))
+		_, _ = parseRapidDNS(strings.NewReader(body))
+		_, _ = parseThreatMiner(strings.NewReader(body))
 		_, _, _ = parseTHC(strings.NewReader(body))
 		for _, status := range []int{403, 429, 503} {
 			_ = otxRefused(status, []byte(body))
@@ -155,6 +161,40 @@ func FuzzChannelInput(f *testing.F) {
 		if strings.ContainsAny(line, "\r\n") {
 			t.Fatalf("a syslog message must be one line: %q", line)
 		}
+	})
+}
+
+// The assistant's reply parser reads whatever a model server sends back.
+func FuzzChatReply(f *testing.F) {
+	f.Add(`{"choices":[{"message":{"content":"there is one finding"}}]}`)
+	f.Add(`{"choices":[{"message":{"content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"search","arguments":"{\"query\":\"x\"}"}}]}}]}`)
+	f.Add(`{"choices":[]}`)
+	f.Add(`{}`)
+	f.Add(``)
+	f.Fuzz(func(t *testing.T, body string) {
+		rep, err := parseChatReply([]byte(body))
+		if err != nil {
+			return
+		}
+		for _, c := range rep.ToolCalls {
+			var args map[string]any
+			_ = json.Unmarshal([]byte(c.Function.Arguments), &args) // arguments are data, never code
+		}
+	})
+}
+
+// The runtime archive is a signed download, but it is still parsed input.
+func FuzzExtractRuntime(f *testing.F) {
+	var good bytes.Buffer
+	zw := zip.NewWriter(&good)
+	w, _ := zw.Create(managedServerName())
+	_, _ = w.Write([]byte("bin"))
+	_ = zw.Close()
+	f.Add(good.Bytes())
+	f.Add([]byte("PK\x03\x04"))
+	f.Add([]byte(``))
+	f.Fuzz(func(t *testing.T, blob []byte) {
+		_ = extractRuntime(blob, filepath.Join(t.TempDir(), "srv"))
 	})
 }
 

@@ -278,7 +278,11 @@ func newFakeSources(t testing.TB) *fakeSources {
 
 func (f *fakeSources) urls() sourceURLs {
 	return sourceURLs{crtsh: f.srv.URL + "/crtsh/", hackertarget: f.srv.URL + "/ht/", otx: f.srv.URL + "/otx/", anubis: f.srv.URL + "/anubis/",
-		thc: f.srv.URL + "/thc/", wayback: f.srv.URL + "/wayback/"}
+		thc: f.srv.URL + "/thc/", wayback: f.srv.URL + "/wayback/",
+		// No fake handlers for these: they answer 404, which counts as a failed source,
+		// exactly like an unreachable one - but never the real service.
+		subdomaincenter: f.srv.URL + "/subdomaincenter/", commoncrawl: f.srv.URL + "/commoncrawl/", rapiddns: f.srv.URL + "/rapiddns/",
+		threatminer: f.srv.URL + "/threatminer/"}
 }
 
 func (f *fakeSources) addTHC(h ...string) { f.mu.Lock(); f.thc = append(f.thc, h...); f.mu.Unlock() }
