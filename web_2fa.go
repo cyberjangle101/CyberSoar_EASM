@@ -167,27 +167,50 @@ func (s *Server) twoFactorView(w http.ResponseWriter, r *http.Request, sess *Ses
 	s.mu.Unlock()
 	data["Codes"] = codes
 	if u.Kind == kindLocal && !u.TOTPOn {
-		secret := ""
 		s.mu.Lock()
-		secret = sess.PendingTOTP
+		secret := sess.PendingTOTP
 		s.mu.Unlock()
 		if secret == "" {
-			if secret, err = newTOTPSecret(); err != nil {
+			// The setup secret is only generated after the account password is confirmed.
+			data["NeedBegin"] = true
+		} else {
+			qr, err := qrDataURI(totpURI(u.Username, secret))
+			if err != nil {
 				s.serverError(w, r, sess, err)
 				return
 			}
-			s.mu.Lock()
-			sess.PendingTOTP = secret
-			s.mu.Unlock()
+			data["Secret"], data["QR"] = groupSecret(secret), template.URL(qr) //nolint:gosec // G203: a PNG data: URI we just generated // nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type -- html/template would block a data: URI given as a string
 		}
-		qr, err := qrDataURI(totpURI(u.Username, secret))
-		if err != nil {
-			s.serverError(w, r, sess, err)
-			return
-		}
-		data["Secret"], data["QR"] = groupSecret(secret), template.URL(qr) //nolint:gosec // G203: a PNG data: URI we just generated // nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type -- html/template would block a data: URI given as a string
 	}
 	s.render(w, r, sess, "twofactor", http.StatusOK, data)
+}
+
+// twoFactorBegin confirms the current password before showing a new enrolment secret.
+func (s *Server) twoFactorBegin(w http.ResponseWriter, r *http.Request, sess *Session) {
+	u := s.localUser(w, r, sess)
+	if u == nil {
+		return
+	}
+	back := func() { http.Redirect(w, r, "/account/2fa", http.StatusSeeOther) }
+	if u.TOTPOn {
+		back()
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(r.PostFormValue("current"))) != nil {
+		s.flash(sess, "bad", "Your current password is incorrect.")
+		back()
+		return
+	}
+	secret, err := newTOTPSecret()
+	if err != nil {
+		s.serverError(w, r, sess, err)
+		return
+	}
+	s.mu.Lock()
+	sess.PendingTOTP = secret
+	s.mu.Unlock()
+	s.audit(sess, r, "2fa.begin", u.Username, "")
+	back()
 }
 
 func groupSecret(s string) string {
@@ -227,9 +250,19 @@ func (s *Server) twoFactorEnable(w http.ResponseWriter, r *http.Request, sess *S
 		back()
 		return
 	}
-	step, ok := totpVerify(secret, r.PostFormValue("code"), time.Now(), 0)
+	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(r.PostFormValue("current"))) != nil {
+		s.flash(sess, "bad", "Your current password is incorrect.")
+		back()
+		return
+	}
+	step, ok := totpVerify(secret, r.PostFormValue("code"), time.Now(), s.store.TOTPLast(u.ID))
 	if !ok {
 		s.flash(sess, "bad", "That code was not right. Check the code in your app (it changes every 30 seconds) and try again.")
+		back()
+		return
+	}
+	if !s.store.ClaimTOTPStep(u.ID, step) {
+		s.flash(sess, "bad", "That code was already used. Wait for the next code and try again.")
 		back()
 		return
 	}
@@ -241,7 +274,6 @@ func (s *Server) twoFactorEnable(w http.ResponseWriter, r *http.Request, sess *S
 		s.serverError(w, r, sess, err)
 		return
 	}
-	s.store.ClaimTOTPStep(u.ID, step)
 	s.mu.Lock()
 	sess.PendingTOTP, sess.Need2FA, sess.Codes = "", false, shown
 	s.mu.Unlock()
@@ -309,6 +341,13 @@ func (s *Server) userReset2FA(w http.ResponseWriter, r *http.Request, sess *Sess
 	u, err := s.store.GetUser(id)
 	if !ok || err != nil || u.Kind != kindLocal {
 		s.renderError(w, r, sess, http.StatusBadRequest, "Cannot reset", "Unknown user, or not a local account.")
+		return
+	}
+	admin, err := s.store.GetUser(sess.UserID)
+	if err != nil || bcrypt.CompareHashAndPassword([]byte(admin.Hash), []byte(r.PostFormValue("admin_password"))) != nil {
+		s.audit(sess, r, "2fa.reset.denied", u.Username, "wrong administrator password")
+		s.flash(sess, "bad", "Enter your own administrator password to reset two-factor for "+u.Username+".")
+		http.Redirect(w, r, "/users", http.StatusSeeOther)
 		return
 	}
 	if err := s.store.SetTOTP(u.ID, "", "", false); err != nil {

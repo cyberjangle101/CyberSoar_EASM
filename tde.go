@@ -10,7 +10,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/aes"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha512"
 	"database/sql"
 	"encoding/hex"
@@ -21,10 +23,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/driver"
-	_ "github.com/ncruces/go-sqlite3/vfs/xts" // registers the "xts" VFS
+	"github.com/ncruces/go-sqlite3/vfs"
+	xtsvfs "github.com/ncruces/go-sqlite3/vfs/xts" // also registers the shared "xts" VFS
+	xtscipher "golang.org/x/crypto/xts"
 )
 
 // sqliteMagic is the header of an unencrypted SQLite 3 database file.
@@ -38,12 +43,17 @@ func (v *Vault) DBKey() []byte {
 	return m.Sum(nil)
 }
 
-// fileURI turns a filesystem path into a SQLite "file:" URI that selects the xts VFS.
+// filePathURI turns a filesystem path into a SQLite "file:" URI with an escaped path.
 // "file:C:/x/y.db" (no "//") is taken as a plain path by SQLite and works on Windows and Unix.
-func fileURI(path string) string {
+func filePathURI(path string) string {
 	p := filepath.ToSlash(path)
 	r := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
-	return "file:" + r.Replace(p) + "?vfs=xts"
+	return "file:" + r.Replace(p)
+}
+
+// fileURI turns a filesystem path into a SQLite "file:" URI that selects the xts VFS.
+func fileURI(path string) string {
+	return filePathURI(path) + "?vfs=xts"
 }
 
 // isPlainSQLite reports whether the file exists and is an unencrypted SQLite database.
@@ -78,6 +88,53 @@ func openEncryptedDB(path string, key []byte) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// fixedKeyXTS is a one-shot XTS creator used for encrypted snapshots: any non-empty
+// secret selects the held database key; an empty secret (SQLite temporary files)
+// gets a random throwaway key. The key itself stays in memory and never appears in
+// a file name, URI or error message.
+type fixedKeyXTS struct{ key []byte }
+
+func (c fixedKeyXTS) KDF(secret string) []byte {
+	if secret == "" {
+		k := make([]byte, 32)
+		_, _ = rand.Read(k) // temporary files only; they need no recoverable key
+		return k
+	}
+	return append([]byte(nil), c.key...)
+}
+
+func (c fixedKeyXTS) XTS(key []byte) *xtscipher.Cipher {
+	ci, err := xtscipher.NewCipher(aes.NewCipher, key)
+	if err != nil {
+		return nil
+	}
+	return ci
+}
+
+var snapVFSSeq atomic.Uint64
+
+// vacuumIntoEncrypted writes a consistent, compact, still-encrypted copy of db to dest.
+// The key reaches SQLite through a per-call VFS, not through the destination URI:
+// SQLite copies URIs verbatim into error messages (seen with "unable to open database"),
+// so a hexkey in the URI would leak the database key into logs.
+func vacuumIntoEncrypted(db *sql.DB, dest string, key []byte) error {
+	if len(key) != 64 {
+		return errors.New("database key must be 64 bytes")
+	}
+	removeDB(dest)
+	name := fmt.Sprintf("easm-snap-%d", snapVFSSeq.Add(1))
+	vfs.Register(name, xtsvfs.Wrap(vfs.Find(""), fixedKeyXTS{key: append([]byte(nil), key...)}))
+	defer vfs.Unregister(name)
+	// The "textkey" parameter only tells the VFS to ask the creator for the key.
+	uri := filePathURI(dest) + "?vfs=" + name + "&textkey=snapshot"
+	// nosemgrep: gosql-sqli, go.lang.security.audit.sqli.gosql-sqli.gosql-sqli -- the concatenated value is a bound parameter; the SQL text is the fixed literal "VACUUM INTO ?"
+	if _, err := db.Exec("VACUUM INTO ?", uri); err != nil {
+		removeDB(dest)
+		return err
+	}
+	return nil
 }
 
 // OpenEncryptedStore opens the transparently encrypted database. A plaintext database left by an
@@ -136,9 +193,9 @@ func migratePlainToEncrypted(path, tmp string, key []byte, log *slog.Logger) err
 		_ = old.Close()
 		return err
 	}
-	// VACUUM INTO writes a consistent, compact copy through the encrypting VFS.
-	dest := fileURI(tmp) + "&hexkey=" + hex.EncodeToString(key)
-	if _, err := old.db.Exec("VACUUM INTO ?", dest); err != nil {
+	// A consistent, compact copy written through a per-call encrypting VFS
+	// (the key never appears in the destination URI).
+	if err := vacuumIntoEncrypted(old.db, tmp, key); err != nil {
 		_ = old.Close()
 		removeDB(tmp)
 		return fmt.Errorf("copy: %w", err)

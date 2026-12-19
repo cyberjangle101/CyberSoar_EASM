@@ -117,10 +117,13 @@ func (s *Server) adSignIn(r *http.Request, cfg ADConfig, typed, password string)
 		if id.Role != u.Role {
 			if e := s.store.SetUserRole(u.ID, id.Role); e != nil {
 				s.log.Error("could not update role from directory groups", "err", e)
-			} else {
-				s.auditAs(u.Username, kindADGroup, r, "user.role", u.Username, u.Role+" -> "+id.Role+" (directory group)")
-				u.Role = id.Role
+				return nil, loginFailure{status: http.StatusInternalServerError, neutral: true, audit: "role sync failed",
+					message: "Could not update your account role. See the log."}
 			}
+			s.auditAs(u.Username, kindADGroup, r, "user.role", u.Username, u.Role+" -> "+id.Role+" (directory group)")
+			// Existing sessions carry the old role; make them sign in again.
+			s.dropSessionsFor(u.ID)
+			u.Role = id.Role
 		}
 		return u, loginFailure{}
 	}
@@ -191,7 +194,17 @@ func (s *Server) adSave(w http.ResponseWriter, r *http.Request, sess *Session) {
 		back()
 		return
 	}
-	if c.Enabled && pw == "" && !s.eng.HasSecret(secretADBind) {
+	if wipe && pw != "" {
+		s.flash(sess, "bad", "Enter a new service account password or remove the saved one, not both.")
+		back()
+		return
+	}
+	if wipe && c.Enabled {
+		s.flash(sess, "bad", "Turn directory sign-in off before removing the saved service account password.")
+		back()
+		return
+	}
+	if c.Enabled && pw == "" && (!s.eng.HasSecret(secretADBind) || wipe) {
 		s.flash(sess, "bad", "Enter the service account password.")
 		back()
 		return
@@ -202,7 +215,10 @@ func (s *Server) adSave(w http.ResponseWriter, r *http.Request, sess *Session) {
 	}
 	switch {
 	case wipe:
-		_ = s.eng.SetSecret(secretADBind, "")
+		if err := s.eng.SetSecret(secretADBind, ""); err != nil {
+			s.serverError(w, r, sess, err)
+			return
+		}
 	case pw != "":
 		if err := s.eng.SetSecret(secretADBind, pw); err != nil {
 			s.serverError(w, r, sess, err)

@@ -136,6 +136,28 @@ func FuzzTargetFromForm(f *testing.F) {
 	})
 }
 
+func FuzzChannelInput(f *testing.F) {
+	f.Add("https://hooks.example/x", "cef", "my\rhost", "2026-01-01T00:00:00Z", "a.test")
+	f.Add("http://127.0.0.1:9/x", "json", "h", "bad\nts\r\n", "a.test")
+	f.Add("http://10.0.0.5/ok", "cef", "", "", "")
+	f.Add(" javascript:alert(1) ", "cef", "h", "ts", "a.test")
+	f.Add("https://x:99999/", "cef", "h", "ts", "a.test")
+	f.Add("http://[::1]:514/x", "json", "h o s t", "2026-01-01T00:00:00Z", "a.test")
+	f.Fuzz(func(t *testing.T, rawURL, format, hostname, ts, root string) {
+		c := &Channel{Name: "fuzz", Kind: chWebhook, MinSev: "low", Cfg: ChannelCfg{URL: rawURL}}
+		if err := c.Validate(); err == nil {
+			u, perr := url.Parse(strings.TrimSpace(rawURL))
+			if perr != nil || (u.Scheme == "http" && !localHTTPHost(u.Hostname())) {
+				t.Fatalf("unsafe webhook address accepted: %q", rawURL)
+			}
+		}
+		line := syslogLine(Event{TS: ts, Root: root, Kind: "k", Severity: "high", Host: "h", Detail: "d"}, format, hostname)
+		if strings.ContainsAny(line, "\r\n") {
+			t.Fatalf("a syslog message must be one line: %q", line)
+		}
+	})
+}
+
 func FuzzSettingsJSON(f *testing.F) {
 	b, _ := json.Marshal(DefaultSettings())
 	f.Add(string(b))

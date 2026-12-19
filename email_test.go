@@ -20,6 +20,17 @@ func codes(is []issue) string {
 	return strings.Join(c, ",")
 }
 
+func TestMailerRejectsUnparsableAddresses(t *testing.T) {
+	m := NewMailer(SMTPCfg{From: "agent@example.test", To: []string{"alerts@example.test", "not an address at all"}})
+	if _, err := m.buildMIME("subject", "plain", "<b>html</b>"); err == nil || !strings.Contains(err.Error(), "recipient") {
+		t.Fatalf("invalid recipient accepted: %v", err)
+	}
+	bad := NewMailer(SMTPCfg{From: "agent@@example..test", To: []string{"alerts@example.test"}})
+	if _, err := bad.buildMIME("s", "p", "h"); err == nil {
+		t.Fatal("invalid From accepted")
+	}
+}
+
 func TestSPFAndDMARCDetails(t *testing.T) {
 	cases := []struct {
 		got  []issue

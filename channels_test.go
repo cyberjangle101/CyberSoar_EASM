@@ -124,6 +124,40 @@ func TestSlackTeamsBodies(t *testing.T) {
 	}
 }
 
+func TestTeamsBodyEscapesMarkdown(t *testing.T) {
+	ev := []Event{{Kind: "sub-takeover", Severity: "high", Host: "h*[x]*_.test", Detail: "**bold** [click](https://evil.example) and `code`"}}
+	res := teamsBody(ev, "")
+	att := res["attachments"].([]map[string]any)
+	card := att[0]["content"].(map[string]any)
+	tb := card["body"].([]map[string]any)
+	host, _ := tb[1]["text"].(string)
+	detail, _ := tb[2]["text"].(string)
+	if host != "**h\\*\\[x\\]\\*\\_.test**" {
+		t.Errorf("host markdown not escaped: %q", host)
+	}
+	if strings.Contains(detail, "**bold**") || strings.Contains(detail, "[click](https://evil.example)") {
+		t.Errorf("detail could forge links or formatting: %q", detail)
+	}
+	if !strings.Contains(detail, `\[click\]`) {
+		t.Errorf("link syntax not neutralised: %q", detail)
+	}
+}
+
+func TestSyslogLineCannotForgeLines(t *testing.T) {
+	e := Event{ID: 9, TS: "2026-01-01T00:00:00Z\rINJECTED", Root: "a.test", Kind: "k", Severity: "high", Host: "h", Detail: "d"}
+	line := syslogLine(e, "cef", "my\rhost name")
+	if strings.ContainsAny(line, "\r\n") {
+		t.Fatalf("a syslog message must be one line: %q", line)
+	}
+	if !strings.Contains(line, "myhost_name easm-agent") {
+		t.Fatalf("hostname not sanitised: %q", line)
+	}
+	j := syslogLine(e, "json", "my\rhost name")
+	if strings.ContainsAny(j, "\r\n") {
+		t.Fatalf("a JSON syslog message must be one line: %q", j)
+	}
+}
+
 func TestSyslogChannelCEF(t *testing.T) {
 	h := newHarness(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -297,11 +331,22 @@ func TestChannelValidationAndSealing(t *testing.T) {
 		{Name: "a", Kind: chSyslog, MinSev: "low", Cfg: ChannelCfg{Addr: "nohost", Proto: "udp", Format: "cef"}},
 		{Name: "a", Kind: chWebhook, MinSev: "bogus", Cfg: ChannelCfg{URL: "https://x"}},
 		{Name: "a", Kind: chWebhook, MinSev: "low", Cfg: ChannelCfg{URL: "https://x", HeaderName: "Bad Name", HeaderValue: "v"}},
+		// cleartext http is only for loopback or private addresses: the address carries
+		// a signature secret or an auth token
+		{Name: "a", Kind: chWebhook, MinSev: "low", Cfg: ChannelCfg{URL: "http://hooks.example/tok"}},
+		{Name: "a", Kind: chJira, MinSev: "low", Cfg: ChannelCfg{URL: "http://jira.example.test", Project: "SEC", Token: "t"}},
+		{Name: "a", Kind: chWebhook, MinSev: "low", Cfg: ChannelCfg{URL: "https://x:99999"}},
 		{Name: "a", Kind: "nope", MinSev: "low"},
 	}
 	for i := range bad {
 		if _, err := h.store.AddChannel(&bad[i]); err == nil {
 			t.Errorf("case %d accepted", i)
+		}
+	}
+	for _, good := range []string{"http://127.0.0.1:9/x", "http://10.0.0.5:9/x", "http://[::1]/x", "http://jira.internal:9/x", "http://nas.local/x", "http://printer.home.arpa/x"} {
+		c := &Channel{Name: "g", Kind: chWebhook, MinSev: "low", Cfg: ChannelCfg{URL: good}}
+		if err := c.Validate(); err != nil {
+			t.Errorf("local cleartext address %q rejected: %v", good, err)
 		}
 	}
 	if _, err := h.store.AddChannel(&Channel{Name: "ok", Kind: chSlack, MinSev: "low", Cfg: ChannelCfg{URL: "https://hooks.example/secret-token"}}); err != nil {

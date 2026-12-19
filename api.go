@@ -97,6 +97,15 @@ func apiError(w http.ResponseWriter, status int, msg string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+func apiJSONStatus(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
 func apiJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -259,8 +268,7 @@ func (s *Server) apiScan(w http.ResponseWriter, r *http.Request, who *apiWho) {
 		apiError(w, http.StatusInternalServerError, "could not queue the scan")
 	default:
 		s.auditAs(who.User.Username, who.User.Kind, r, "scan.api", d, "token "+who.Token.Name)
-		w.WriteHeader(http.StatusAccepted)
-		apiJSON(w, map[string]string{"status": "queued", "target": d})
+		apiJSONStatus(w, http.StatusAccepted, map[string]string{"status": "queued", "target": d})
 	}
 }
 

@@ -93,6 +93,18 @@ func ListenChoices() []listenChoice {
 	return out
 }
 
+// validSavedListen reports whether v is an address ResolveListen could have produced:
+// an IP and a real port. A value that fails (a corrupted or hand-edited database) is
+// ignored in favour of the default instead of stopping the agent from starting.
+func validSavedListen(v string) bool {
+	h, port, err := net.SplitHostPort(v)
+	if err != nil || net.ParseIP(strings.Trim(h, "[]")) == nil {
+		return false
+	}
+	p, err := strconv.Atoi(port)
+	return err == nil && p >= 1 && p <= 65535
+}
+
 // splitListen separates a listen address into host and port for display.
 func splitListen(addr string) (host, port string) {
 	h, p, err := net.SplitHostPort(addr)

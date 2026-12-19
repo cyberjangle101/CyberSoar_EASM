@@ -216,6 +216,13 @@ func TestAPITokensAndEndpoints(t *testing.T) {
 	if c, _ := apiDo(t, e, "GET", "/api/v1/findings", at, ""); c != 401 {
 		t.Errorf("expired token works: %d", c)
 	}
+	// an unreadable expiry date must not turn into "never expires"
+	if _, err := e.store.db.Exec(`UPDATE api_tokens SET expires='not a date' WHERE owner_id=?`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := apiDo(t, e, "GET", "/api/v1/findings", at, ""); c != 401 {
+		t.Errorf("token with a malformed expiry date works: %d", c)
+	}
 	if err := e.store.SetUserRole(u.ID, RoleViewer); err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +243,35 @@ func TestAPITokensAndEndpoints(t *testing.T) {
 	_ = e.store.db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE hash=?`, at).Scan(&n)
 	if n != 0 {
 		t.Error("token stored in clear")
+	}
+}
+
+func TestAPIScanAcceptedHeaders(t *testing.T) {
+	e := newWebEnv(t)
+	e.seedExample()
+	e.addTarget("example.test", "AS64500")
+	admin := e.signedIn("boss", RoleAdmin)
+	tok := makeToken(t, e, admin, "scanner", RoleAdmin, "")
+	req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/scan", strings.NewReader(`{"target":"example.test"}`))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status %d: %s", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type on 202 = %q, want application/json", ct)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control on 202 = %q, want no-store", cc)
+	}
+	if !json.Valid(body) || !strings.Contains(string(body), `"queued"`) {
+		t.Errorf("202 body is not the expected JSON: %.200s", body)
 	}
 }
 

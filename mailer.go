@@ -59,6 +59,11 @@ func (m *Mailer) buildMIME(subject, plain, htmlBody string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range m.cfg.To {
+		if _, err := mail.ParseAddress(r); err != nil {
+			return nil, fmt.Errorf("recipient %q: %w", r, err)
+		}
+	}
 	domain := "localhost"
 	if i := strings.LastIndex(from.Address, "@"); i >= 0 {
 		domain = from.Address[i+1:]
@@ -185,7 +190,10 @@ func (m *Mailer) send(ctx context.Context, subject, plain, htmlBody string) erro
 	if err != nil {
 		return err
 	}
-	from, _ := mail.ParseAddress(c.From)
+	from, err := mail.ParseAddress(c.From)
+	if err != nil {
+		return err
+	}
 	cl, err := m.dial(ctx)
 	if err != nil {
 		return err
@@ -195,7 +203,10 @@ func (m *Mailer) send(ctx context.Context, subject, plain, htmlBody string) erro
 		return fmt.Errorf("MAIL FROM: %w", err)
 	}
 	for _, r := range c.To {
-		a, _ := mail.ParseAddress(r)
+		a, err := mail.ParseAddress(r)
+		if err != nil {
+			return fmt.Errorf("RCPT TO %q: %w", r, err)
+		}
 		if err := cl.Rcpt(a.Address); err != nil {
 			return fmt.Errorf("RCPT TO %s: %w", a.Address, err)
 		}

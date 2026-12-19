@@ -185,6 +185,8 @@ func TestSettingsValidationAndSecretStorage(t *testing.T) {
 	for name, mut := range map[string]func(*Settings){
 		"interval too small": func(s *Settings) { s.IntervalMinutes = 1 },
 		"bad resolver":       func(s *Settings) { s.DNSResolvers = []string{"dns.google"} },
+		"bad resolver port":  func(s *Settings) { s.DNSResolvers = []string{"1.1.1.1:99999"} },
+		"resolver port text": func(s *Settings) { s.DNSResolvers = []string{"1.1.1.1:dns"} },
 		"bad severity":       func(s *Settings) { s.AlertImmediateSeverity = "urgent" },
 		"smtp w/o host":      func(s *Settings) { s.SMTPEnabled = true },
 		"bad url":            func(s *Settings) { s.PublicURL = "javascript:alert(1)" },
