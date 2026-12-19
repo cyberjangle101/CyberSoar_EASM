@@ -222,15 +222,23 @@
   </section>
 
   <section class="card" id="assistant">
-    <h2>AI assistant {{if .S.AIEnabled}}<span class="badge good">on</span>{{else}}<span class="badge">off</span>{{end}}</h2>
-    <p class="muted">An optional helper inside this console (the <a href="/assistant">Assistant</a> page): it summarises findings and answers questions such as <em>&ldquo;what are my worst open findings?&rdquo;</em> or <em>&ldquo;where do I see the certificate for mail.example.com?&rdquo;</em>. It works with any OpenAI-compatible model server: a local <a href="https://ollama.com" rel="noopener noreferrer">Ollama</a> (no key; nothing leaves this computer) or a hosted service (with a key). It can only read: it cannot start scans or change anything. With a hosted service, what it reads (host names, findings) is sent to that provider under its terms.</p>
+    <h2>AI assistant {{if .S.AIMode}}<span class="badge good">on</span>{{else}}<span class="badge">off</span>{{end}}</h2>
+    <p class="muted">An optional helper inside this console (the <a href="/assistant">Assistant</a> page): it summarises findings and answers questions such as <em>&ldquo;what are my worst open findings?&rdquo;</em> or <em>&ldquo;where do I see the certificate for mail.example.com?&rdquo;</em>. Whatever you choose, simple questions (summaries, severity or domain filters, recent changes) are answered locally from the stored data with no model at all. It can only read: it cannot start scans or change anything.</p>
     <div class="grid">
-      <label class="check wide"><input type="checkbox" name="ai_enabled" {{if .S.AIEnabled}}checked{{end}}> Turn the assistant on</label>
-      <label class="wide">Model server address <input name="ai_base_url" value="{{.S.AIBaseURL}}" placeholder="http://127.0.0.1:11434/v1"><span class="hint">The OpenAI-compatible base address. Ollama uses <span class="mono">http://127.0.0.1:11434/v1</span>; a hosted service gives you its own. Cleartext http is only accepted for this computer or your own network.</span></label>
+      <label class="wide">How the assistant runs
+        <select name="ai_mode">
+          <option value="" {{if eq .S.AIMode ""}}selected{{end}}>Local answers only (no model)</option>
+          <option value="managed" {{if eq .S.AIMode "managed"}}selected{{end}}>Run a small model locally, downloaded by the agent (nothing to install)</option>
+          <option value="server" {{if eq .S.AIMode "server"}}selected{{end}}>An OpenAI-compatible model server I configure</option>
+        </select>
+        <span class="hint">The local model is fetched once into the data folder and started only when needed; it needs a few GB of disk and memory. A configured server can be Ollama on this computer or a hosted service.</span>
+      </label>
+      <label class="wide">Model server address <input name="ai_base_url" value="{{.S.AIBaseURL}}" placeholder="http://127.0.0.1:11434/v1"><span class="hint">Only used with &ldquo;a model server I configure&rdquo;. Ollama uses <span class="mono">http://127.0.0.1:11434/v1</span>. Cleartext http is only accepted for this computer or your own network.</span></label>
       <label>Model <input name="ai_model" value="{{.S.AIModel}}" placeholder="llama3.2"><span class="hint">A model the server has, for example from <span class="mono">ollama list</span>.</span></label>
       <label>API key (optional) <input type="password" name="ai_token" autocomplete="new-password" placeholder="{{if .HasAI}}(saved; leave blank to keep){{else}}(not needed for a local model){{end}}"></label>
       <label class="check"><input type="checkbox" name="ai_token_clear"> Remove the saved key</label>
     </div>
+    <p class="muted small">With a hosted service, what the assistant reads (host names, findings) is sent to that provider under its terms. A local model keeps it on this computer.</p>
   </section>
 
   {{with .MCP}}

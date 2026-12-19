@@ -31,11 +31,13 @@ $u = Invoke-Page $a $B '/users'
 $null = Invoke-Page $a $B '/users' @{ csrf = (Get-Csrf $u.b); username = 'uatanalyst'; password = "${pw}an"; role = 'analyst' }
 $an = Connect-Agent $B 'uatanalyst' "${pw}an"
 
-# --- SCAN-0: the in-app assistant page (off until an administrator configures a model)
+# --- SCAN-0: the in-app assistant (a local mode answers without any model; a model is optional)
 $ap = Invoke-Page $an $B '/assistant'
-Check 'SCAN-0.1' 'the assistant page loads and says it is off' (($ap.c -eq 200) -and ($ap.b -match 'The assistant is off'))
+Check 'SCAN-0.1' 'the assistant page loads' ($ap.c -eq 200)
 $ap2 = Invoke-Page $an $B '/assistant' @{ csrf = (Get-Csrf $ap.b); question = 'summarise my findings' }
-Check 'SCAN-0.2' 'asking while it is off explains it, without an error page' (($ap2.c -eq 200) -and ($ap2.b -match 'AI assistant is off'))
+Check 'SCAN-0.2' 'a summary is answered locally without a model' (($ap2.c -eq 200) -and ($ap2.b -match 'Answered locally'))
+$ap3 = Invoke-Page $an $B '/assistant' @{ csrf = (Get-Csrf $ap.b); question = 'banana smoothie recipe' }
+Check 'SCAN-0.3' 'an unrelated question explains that no model is set up' (($ap3.c -eq 200) -and ($ap3.b -match 'AI assistant is off'))
 
 # --- SCAN-1: first scan of a domain
 $add = Post $a '/targets' @{ domain = 'acme-corp.test'; asns = 'AS64500'; keywords = 'ACME' }

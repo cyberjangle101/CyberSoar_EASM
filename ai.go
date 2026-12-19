@@ -106,7 +106,7 @@ type aiClient struct {
 
 // newAIClient builds a client from the saved settings and the decrypted key.
 func newAIClient(st Settings, key string) (*aiClient, error) {
-	if !st.AIEnabled {
+	if st.AIMode != "server" {
 		return nil, errAIOff
 	}
 	ep, err := aiEndpoint(st.AIBaseURL)
@@ -213,7 +213,16 @@ func (s *Server) assistantRun(ctx context.Context, r *http.Request, who *apiWho,
 	if err != nil {
 		return nil, err
 	}
-	c, err := newAIClient(st, s.eng.Secret(secretAIToken))
+	var c *aiClient
+	switch st.AIMode {
+	case "managed":
+		// The agent runs the model itself: nothing for the user to install.
+		c, err = s.eng.ensureManagedLLM(ctx)
+	case "server":
+		c, err = newAIClient(st, s.eng.Secret(secretAIToken))
+	default:
+		err = errAIOff
+	}
 	if err != nil {
 		return nil, err
 	}

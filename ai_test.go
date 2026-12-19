@@ -77,7 +77,7 @@ const (
 func aiReady(t *testing.T, e *webEnv, srvURL string) {
 	t.Helper()
 	st := DefaultSettings()
-	st.AIEnabled, st.AIBaseURL, st.AIModel = true, srvURL, "test-model"
+	st.AIMode, st.AIBaseURL, st.AIModel = "server", srvURL, "test-model"
 	if err := st.Normalize(); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestAssistantNeedsConfiguration(t *testing.T) {
 		t.Fatalf("assistant without settings: %v", err)
 	}
 	st := DefaultSettings()
-	st.AIEnabled, st.AIBaseURL, st.AIModel = true, "http://127.0.0.1:1", ""
+	st.AIMode, st.AIBaseURL, st.AIModel = "server", "http://127.0.0.1:1", ""
 	if err := st.Normalize(); err == nil {
 		t.Fatal("enabled without a model was accepted")
 	}
@@ -260,6 +260,43 @@ func TestAssistantWebPage(t *testing.T) {
 	// A viewer cannot change the settings that drive it.
 	if code, _, _ := b.get("/settings"); code != 403 {
 		t.Errorf("viewer reached settings: %d", code)
+	}
+}
+
+func TestAssistantFallsBackToLocalMode(t *testing.T) {
+	e := newWebEnv(t)
+	seedFindings(t, e)
+	b := e.signedIn("vie", RoleViewer)
+	code, body, _ := b.post("/assistant", map[string][]string{"question": {"summarise my findings"}})
+	if code != 200 || !strings.Contains(body, "Answered locally") || !strings.Contains(body, "2 finding(s)") {
+		t.Fatalf("local fallback: %d", code)
+	}
+	code, body, _ = b.post("/assistant", map[string][]string{"question": {"banana smoothie recipe"}})
+	if code != 200 || !strings.Contains(body, "AI assistant is off") {
+		t.Fatalf("an unrelated question must explain that no model is set up: %d", code)
+	}
+}
+
+func TestAssistantManagedMode(t *testing.T) {
+	e := newWebEnv(t)
+	e.seedExample()
+	port := freePort(t)
+	e.eng.llm.port = port
+	e.eng.llm.command = fakeLLMCommand(port)
+	e.eng.llm.fetch = func(context.Context, *Engine) (string, string, error) { return "fake-server", "fake-model", nil }
+	defer e.eng.stopLocalLLM()
+	st := DefaultSettings()
+	st.AIMode = "managed"
+	if err := st.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	e.web.aiGap = 0
+	ans, err := e.web.assistantRun(context.Background(), nil, testWho(), "hello there")
+	if err != nil || !strings.Contains(ans.Text, "managed model") {
+		t.Fatalf("managed mode: %+v %v", ans, err)
 	}
 }
 

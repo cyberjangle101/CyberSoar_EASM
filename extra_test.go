@@ -193,7 +193,7 @@ func TestSettingsValidationAndSecretStorage(t *testing.T) {
 		"header injection":   func(s *Settings) { s.SMTPSubjectPrefix = "x\r\nBcc: a@b.c" },
 		"bad recipient":      func(s *Settings) { s.SMTPTo = []string{"nope"} },
 		"ai bad address":     func(s *Settings) { s.AIBaseURL = "http://example.com/v1" },
-		"ai no model":        func(s *Settings) { s.AIEnabled, s.AIModel = true, "" },
+		"ai no model":        func(s *Settings) { s.AIMode, s.AIModel = "server", "" },
 	} {
 		s := DefaultSettings()
 		mut(&s)

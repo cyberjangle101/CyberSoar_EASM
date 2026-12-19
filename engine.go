@@ -61,6 +61,9 @@ type Engine struct {
 	updChecking atomic.Bool
 	updates     updateBoard
 	newUpdater  func() *Updater // test seam; nil means NewUpdater
+
+	// The managed local model (llm.go), started on demand by the assistant.
+	llm localLLM
 }
 
 // schedulerTick is how often the scheduler checks for due domains when nothing wakes it sooner:
@@ -239,7 +242,8 @@ func (e *Engine) Run(ctx context.Context) {
 	if err := e.store.ResetRunning(); err != nil {
 		e.log.Error("resetting interrupted scans failed", "err", err)
 	}
-	defer e.wg.Wait() // let in-flight scans record their "interrupted" state before returning
+	defer e.stopLocalLLM() // the managed model server is a child of this process
+	defer e.wg.Wait()      // let in-flight scans record their "interrupted" state before returning
 	e.log.Info("scheduler started")
 	tick := time.NewTicker(e.tickEvery)
 	defer tick.Stop()

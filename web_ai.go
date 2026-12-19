@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,7 +13,7 @@ import (
 func (s *Server) assistantView(w http.ResponseWriter, r *http.Request, sess *Session) {
 	st, _ := s.store.LoadSettings()
 	s.render(w, r, sess, "assistant", http.StatusOK, map[string]any{
-		"Title": "Assistant", "Nav": "assistant", "Enabled": st.AIEnabled,
+		"Title": "Assistant", "Nav": "assistant", "Enabled": st.AIMode != "",
 		"Question": strings.TrimSpace(r.URL.Query().Get("q")),
 		"IsAdmin":  roleLevel(sess.Role) >= permAdmin,
 	})
@@ -23,7 +24,7 @@ func (s *Server) assistantAsk(w http.ResponseWriter, r *http.Request, sess *Sess
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	q := strings.TrimSpace(r.PostFormValue("question"))
 	st, _ := s.store.LoadSettings()
-	data := map[string]any{"Title": "Assistant", "Nav": "assistant", "Enabled": st.AIEnabled, "Question": q,
+	data := map[string]any{"Title": "Assistant", "Nav": "assistant", "Enabled": st.AIMode != "", "Question": q,
 		"IsAdmin": roleLevel(sess.Role) >= permAdmin}
 	u, err := s.store.GetUser(sess.UserID)
 	if err != nil {
@@ -33,6 +34,17 @@ func (s *Server) assistantAsk(w http.ResponseWriter, r *http.Request, sess *Sess
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	ans, err := s.assistantRun(ctx, r, &apiWho{User: u, Role: sess.Role}, q)
+	if err != nil && errors.Is(err, errAIOff) {
+		// No model configured: the deterministic local mode still answers simple questions.
+		if local, ok, lerr := s.localAnswer(q); lerr != nil {
+			err = lerr
+		} else if ok {
+			data["Answer"], data["Local"] = local, true
+			s.audit(sess, r, "assistant.local", "", strconv.Itoa(len([]rune(q)))+" characters asked")
+			s.render(w, r, sess, "assistant", http.StatusOK, data)
+			return
+		}
+	}
 	if err != nil {
 		data["Error"] = err.Error()
 		s.render(w, r, sess, "assistant", http.StatusOK, data)

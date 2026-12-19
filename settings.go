@@ -52,8 +52,9 @@ type Settings struct {
 
 	// AI assistant (optional): an OpenAI-compatible chat endpoint used to summarise
 	// findings and answer questions about the stored data. It only ever reads.
-	// AIBaseURL is a base such as http://127.0.0.1:11434/v1 (Ollama's default).
-	AIEnabled bool
+	// AIMode: "" (off), "server" (AIBaseURL, a base such as http://127.0.0.1:11434/v1)
+	// or "managed" (the agent runs a small local model itself; nothing to install).
+	AIMode    string
 	AIBaseURL string
 	AIModel   string
 
@@ -370,6 +371,12 @@ func (s *Settings) Normalize() error {
 		}
 	}
 	// AI assistant: the address is validated even while off, so a typo is caught when saved.
+	s.AIMode = strings.ToLower(strings.TrimSpace(s.AIMode))
+	switch s.AIMode {
+	case "", "server", "managed":
+	default:
+		return errors.New(`AI assistant: the mode must be off, "server" or "managed"`)
+	}
 	s.AIBaseURL = strings.TrimSpace(s.AIBaseURL)
 	s.AIModel = strings.TrimSpace(s.AIModel)
 	if s.AIBaseURL != "" {
@@ -377,7 +384,7 @@ func (s *Settings) Normalize() error {
 			return fmt.Errorf("AI assistant address: %w", err)
 		}
 	}
-	if s.AIEnabled {
+	if s.AIMode == "server" {
 		switch {
 		case s.AIBaseURL == "":
 			return errors.New("AI assistant: enter the model server address (for example http://127.0.0.1:11434/v1)")

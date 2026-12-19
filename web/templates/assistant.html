@@ -3,7 +3,7 @@
   <div><h1>Assistant</h1>
   <p class="muted">Ask about your findings, assets or where something lives in the app. It only reads; it never changes anything.</p></div>
 </div>
-{{if not .Enabled}}<div class="flash warn" role="status">The assistant is off. {{if .IsAdmin}}Turn it on in <a href="/settings#assistant">Settings → AI assistant</a>.{{else}}An administrator can turn it on in Settings.{{end}}</div>{{end}}
+{{if not .Enabled}}<div class="flash warn" role="status">No AI model is set up, so a local mode answers from the stored data only: summaries, severity or domain filters, and recent changes. {{if .IsAdmin}}Turn a model on in <a href="/settings#assistant">Settings → AI assistant</a>.{{else}}An administrator can turn one on in Settings.{{end}}</div>{{end}}
 {{if .Error}}<div class="flash bad" role="status">{{.Error}}</div>{{end}}
 <section class="card">
   <form method="post" action="/assistant" class="stack">
@@ -19,6 +19,7 @@
 {{if .Answer}}<section class="card">
   <h2>Answer</h2>
   <pre class="notes">{{.Answer}}</pre>
+  {{if .Local}}<p class="muted small">Answered locally from the stored data; no AI model was used.</p>{{end}}
   {{if .Tools}}<p class="muted small">Looked up with: {{range $i, $n := .Tools}}{{if $i}}, {{end}}<span class="mono">{{$n}}</span>{{end}}</p>{{end}}
 </section>{{end}}
 {{end}}

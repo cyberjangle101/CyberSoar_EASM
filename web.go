@@ -1593,7 +1593,7 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.AlertBaselineSummary, s.AlertCerts, s.AlertTXT = on("alert_baseline_summary"), on("alert_certs"), on("alert_txt")
 	s.AlertRemovals = on("alert_removals")
 	s.Require2FA, s.MCPEnabled = on("require_2fa"), on("mcp_enabled")
-	s.AIEnabled, s.AIBaseURL, s.AIModel = on("ai_enabled"), str("ai_base_url"), str("ai_model")
+	s.AIMode, s.AIBaseURL, s.AIModel = str("ai_mode"), str("ai_base_url"), str("ai_model")
 	s.ActiveChecks, s.ActiveForeign, s.ActivePaths, s.ActiveBuckets = on("active_checks"), on("active_foreign"), on("active_paths"), on("active_buckets")
 	s.ActiveServices, s.ActiveSNMP = on("active_services"), on("active_snmp")
 	s.Screenshots, s.ChromePath = on("screenshots"), strings.TrimSpace(r.PostFormValue("chrome_path"))

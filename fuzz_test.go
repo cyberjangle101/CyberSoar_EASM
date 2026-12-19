@@ -9,6 +9,8 @@ package main
 // where one exists (e.g. discovered hosts always stay inside the monitored domain).
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -174,6 +176,21 @@ func FuzzChatReply(f *testing.F) {
 			var args map[string]any
 			_ = json.Unmarshal([]byte(c.Function.Arguments), &args) // arguments are data, never code
 		}
+	})
+}
+
+// The runtime archive is a signed download, but it is still parsed input.
+func FuzzExtractRuntime(f *testing.F) {
+	var good bytes.Buffer
+	zw := zip.NewWriter(&good)
+	w, _ := zw.Create(managedServerName())
+	_, _ = w.Write([]byte("bin"))
+	_ = zw.Close()
+	f.Add(good.Bytes())
+	f.Add([]byte("PK\x03\x04"))
+	f.Add([]byte(``))
+	f.Fuzz(func(t *testing.T, blob []byte) {
+		_ = extractRuntime(blob, filepath.Join(t.TempDir(), "srv"))
 	})
 }
 
