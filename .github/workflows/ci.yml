@@ -61,7 +61,9 @@ jobs:
       - name: Tests (race detector)
         env:
           CGO_ENABLED: "1"
-        run: go test -race -count=1 ./...
+        # The full race-detector pass needs more than Go's 10-minute default on a
+        # 2-vCPU runner (the release gate uses the same 60-minute budget).
+        run: go test -race -count=1 -timeout 60m ./...
 
   windows:
     name: Build and test (Windows)
