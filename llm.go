@@ -255,6 +255,12 @@ func extractRuntime(blob []byte, dir string) error {
 		if base == "" || base == "." || base == ".." || strings.ContainsAny(base, `/\`) {
 			continue
 		}
+		// Explicitly contained: what is written must resolve inside dir.
+		dst := filepath.Join(dir, base)
+		rel, err := filepath.Rel(dir, dst)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			continue
+		}
 		total += int64(f.UncompressedSize64)
 		if total > managedRuntimeLimit {
 			return errors.New("the local model runtime archive is larger than expected")
@@ -272,10 +278,10 @@ func extractRuntime(blob []byte, dir string) error {
 		if base == managedServerName() {
 			mode, found = 0o700, true
 		}
-		if err := writeFileAtomic(filepath.Join(dir, base), bin); err != nil {
+		if err := writeFileAtomic(dst, bin); err != nil {
 			return err
 		}
-		if err := os.Chmod(filepath.Join(dir, base), mode); err != nil {
+		if err := os.Chmod(dst, mode); err != nil {
 			return err
 		}
 	}
