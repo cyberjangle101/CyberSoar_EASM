@@ -28,12 +28,13 @@ import (
 	"time"
 )
 
-// The pinned managed assets are set by the release that first publishes them.
-// Empty means "not published in this build" and the assistant says so instead.
+// The pinned managed assets. The runtime is an extra asset of our own signed
+// release (packaged by release.yml from the pinned llama.cpp build); the model is
+// a pinned GGUF file, checked against its SHA-256 after download.
 var (
-	managedModelURL = ""      // https address of the GGUF model
-	managedModelSHA = ""      // hex SHA-256 of that file
-	managedModelTag = "local" // model name reported to the chat API
+	managedModelURL = "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"
+	managedModelSHA = "1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370"
+	managedModelTag = "qwen2.5-1.5b-instruct" // model name reported to the chat API
 )
 
 const (
@@ -125,7 +126,8 @@ func (e *Engine) ensureManagedLLM(ctx context.Context) (*aiClient, error) {
 }
 
 // realLLMCommand is the llama.cpp server invocation used outside tests, with the
-// same minimal environment as the screenshot browser.
+// same minimal environment as the screenshot browser. The runtime's own libraries
+// sit next to the program: Windows finds them there, Linux needs the hint.
 func realLLMCommand(dir, server, model string, port int) *exec.Cmd {
 	n := runtime.NumCPU()
 	if n > 8 {
@@ -134,6 +136,9 @@ func realLLMCommand(dir, server, model string, port int) *exec.Cmd {
 	cmd := exec.Command(server, "-m", model, "-c", strconv.Itoa(managedCtxTokens), //nolint:gosec // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- G204: no shell; the runtime and model are checksum-verified downloads in the agent's own data folder
 		"--host", "127.0.0.1", "--port", strconv.Itoa(port), "-t", strconv.Itoa(n), "--no-webui")
 	cmd.Env = shotEnv(dir)
+	if runtime.GOOS != "windows" {
+		cmd.Env = append(cmd.Env, "LD_LIBRARY_PATH="+dir)
+	}
 	return cmd
 }
 
@@ -208,7 +213,7 @@ func (l *localLLM) ensureFiles(ctx context.Context, e *Engine) (string, string, 
 		if err != nil {
 			return "", "", fmt.Errorf("downloading the local model runtime: %w", err)
 		}
-		if err := extractRuntime(blob, server); err != nil {
+		if err := extractRuntime(blob, dir); err != nil {
 			return "", "", err
 		}
 	}
@@ -232,21 +237,37 @@ func managedModelSource(st Settings) (modelURL, sha string) {
 	return managedModelURL, managedModelSHA
 }
 
-// extractRuntime unpacks the runtime executable from the release zip. The zip is
-// already verified against the signed checksums; only a fixed file name is written.
-func extractRuntime(blob []byte, dst string) error {
+// extractRuntime unpacks the runtime archive (the program and its libraries)
+// into dir. Entry names are reduced to their base name, so an archive can never
+// write outside dir, and the total size is bounded.
+func extractRuntime(blob []byte, dir string) error {
 	zr, err := zip.NewReader(bytes.NewReader(blob), int64(len(blob)))
 	if err != nil {
 		return fmt.Errorf("the local model runtime archive is not readable: %w", err)
 	}
-	want := strings.TrimSuffix(managedServerName(), ".exe")
+	var total int64
+	found := false
 	for _, f := range zr.File {
-		base := filepath.Base(f.Name)
-		if f.FileInfo().IsDir() || !strings.HasPrefix(base, want) {
+		if f.FileInfo().IsDir() {
 			continue
 		}
-		if f.UncompressedSize64 > uint64(managedRuntimeLimit) {
-			return errors.New("the local model runtime in the archive is larger than expected")
+		base := filepath.Base(f.Name)
+		if base == "" || base == "." || base == ".." || strings.ContainsAny(base, `/\`) {
+			continue
+		}
+		// Only plain file names are accepted, and the result must still sit
+		// directly inside dir (two independent guards against a crafted entry).
+		root := filepath.Clean(dir) + string(os.PathSeparator)
+		dst := root + base
+		if !strings.HasPrefix(dst, root) {
+			continue
+		}
+		if rel, err := filepath.Rel(dir, dst); err != nil || rel != base {
+			continue
+		}
+		total += int64(f.UncompressedSize64)
+		if total > managedRuntimeLimit {
+			return errors.New("the local model runtime archive is larger than expected")
 		}
 		rc, err := f.Open()
 		if err != nil {
@@ -257,13 +278,21 @@ func extractRuntime(blob []byte, dst string) error {
 		if err != nil {
 			return err
 		}
-		mode := os.FileMode(0o700)
+		mode := os.FileMode(0o600)
+		if base == managedServerName() {
+			mode, found = 0o700, true
+		}
 		if err := writeFileAtomic(dst, bin); err != nil {
 			return err
 		}
-		return os.Chmod(dst, mode)
+		if err := os.Chmod(dst, mode); err != nil {
+			return err
+		}
 	}
-	return fmt.Errorf("the local model runtime archive does not contain %s", want)
+	if !found {
+		return fmt.Errorf("the local model runtime archive does not contain %s", managedServerName())
+	}
+	return nil
 }
 
 // downloadPinned fetches url into dst, checking the SHA-256 before anything is kept.
