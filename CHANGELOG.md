@@ -4,6 +4,11 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
+**v1.9.24 (the local AI model now works with nothing to install):**
+
+* **The local AI model is set up by the agent alone.** Choosing *Run a small model locally* in Settings is now enough: the agent downloads the model runtime from its own signed release (verified against the signed checksums, like its own updates) and a pinned small language model, starts them on this computer and reuses them. No Ollama, no separate installer, no model to fetch by hand. The model is only downloaded when the mode is chosen, and the assistant stays strictly read-only.
+* **The runtime keeps its libraries.** Extracting the model runtime now writes every file it needs (the Windows DLLs and Linux libraries) and is double-checked to stay inside its own folder.
+
 **v1.9.23 (a built-in AI assistant, Prometheus metrics, sessions that survive a restart, four new free discovery sources):**
 
 * **An assistant inside the console.** The new Assistant page answers questions about your findings and assets in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). It works with any OpenAI-compatible model server — a local Ollama needs no key, a hosted one uses a key stored encrypted — and it is strictly read-only: the model can search and summarise, but nothing it reads (banners, page titles, hostile text in scanned data) can ever make it start a scan or change anything. With no model at all, simple questions are still answered locally from the stored data, and "run a small model locally" mode downloads a verified model into the agent's data folder, so there is nothing for the user to install.
