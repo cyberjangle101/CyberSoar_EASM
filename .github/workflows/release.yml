@@ -106,6 +106,37 @@ jobs:
               -ldflags "-s -w -X main.version=${VERSION}" -o "dist/easm-agent-${os}-${arch}${ext}" .
           done
 
+      # The managed local model runtime: the pinned llama.cpp server build for
+      # each platform, repacked as one zip per platform. Everything in dist/ is
+      # checksummed, signed and published, so agents fetch this through the same
+      # verified chain as their own updates. Upstream publishes no checksums,
+      # so the archive hashes are pinned here.
+      - name: Managed local model runtime
+        env:
+          LLAMA_TAG: b13526
+        run: |
+          set -euo pipefail
+          fetch() { # file sha256
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$1" \
+              "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/$1"
+            echo "$2  $RUNNER_TEMP/$1" | sha256sum -c -
+          }
+          pack() { # os arch file kind
+            rm -rf "$RUNNER_TEMP/llm"; mkdir -p "$RUNNER_TEMP/llm"
+            case "$4" in
+              zip) unzip -q "$RUNNER_TEMP/$3" -d "$RUNNER_TEMP/llm" ;;
+              tar.gz) tar -xzf "$RUNNER_TEMP/$3" -C "$RUNNER_TEMP/llm" ;;
+            esac
+            (cd "$RUNNER_TEMP/llm" && zip -qry "$GITHUB_WORKSPACE/dist/easm-llm-$1-$2.zip" .)
+          }
+          fetch "llama-$LLAMA_TAG-bin-win-cpu-x64.zip" 143ba3c139075cff930f65b2a8a042e4fdfbb1494df7d594e785d2d8a5477be2
+          pack windows amd64 "llama-$LLAMA_TAG-bin-win-cpu-x64.zip" zip
+          fetch "llama-$LLAMA_TAG-bin-ubuntu-x64.tar.gz" 517848f4ca9a4cee721bbfda48c410cc899716a2832d7dfb4edb7f57fdddde96
+          pack linux amd64 "llama-$LLAMA_TAG-bin-ubuntu-x64.tar.gz" tar.gz
+          fetch "llama-$LLAMA_TAG-bin-ubuntu-arm64.tar.gz" 1c2bbfd50c50816ebc8e88f0639c0c8e45bf71399c29a9ffbb97a41476ef0bbb
+          pack linux arm64 "llama-$LLAMA_TAG-bin-ubuntu-arm64.tar.gz" tar.gz
+          ls -l dist/easm-llm-*
+
       - name: Vulnerability scan of the binaries
         env:
           TAG: ${{ github.ref_name }}

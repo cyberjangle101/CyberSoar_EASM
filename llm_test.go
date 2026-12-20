@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -95,10 +96,13 @@ func TestManagedLocalModelStartsAndReuses(t *testing.T) {
 }
 
 func TestManagedLocalModelNotPublished(t *testing.T) {
+	// Pretend this build pins nothing, so the real path runs and finds nothing.
+	oldURL, oldSHA := managedModelURL, managedModelSHA
+	managedModelURL, managedModelSHA = "", ""
+	defer func() { managedModelURL, managedModelSHA = oldURL, oldSHA }()
 	h := newHarness(t)
 	h.eng.dataDir = h.dir
 	h.eng.llm.port = freePort(t)
-	// No fetch override, no runtime files: the real path runs and finds nothing published.
 	if _, err := h.eng.ensureManagedLLM(testCtx(t)); err == nil || !strings.Contains(strings.ToLower(err.Error()), "not published") {
 		t.Fatalf("expected a clear not-published error, got %v", err)
 	}
@@ -148,26 +152,44 @@ func TestManagedModelSourcePrefersTheSetting(t *testing.T) {
 func TestExtractRuntime(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	w, _ := zw.Create("bin/" + managedServerName())
-	_, _ = w.Write([]byte("runtime-bytes"))
+	for _, f := range []struct{ name, body string }{
+		{"bin/" + managedServerName(), "runtime-bytes"},
+		{"ggml.dll", "library-bytes"},
+		{"../escape.dll", "traversal-attempt"},
+	} {
+		w, _ := zw.Create(f.name)
+		_, _ = w.Write([]byte(f.body))
+	}
+	_, _ = zw.Create("empty-dir/")
 	_ = zw.Close()
-	dst := t.TempDir() + "/" + managedServerName()
-	if err := extractRuntime(buf.Bytes(), dst); err != nil {
+	dir := t.TempDir()
+	if err := extractRuntime(buf.Bytes(), dir); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(dst); string(b) != "runtime-bytes" {
+	if b, _ := os.ReadFile(filepath.Join(dir, managedServerName())); string(b) != "runtime-bytes" {
 		t.Fatalf("runtime content = %q", b)
+	}
+	// The program's libraries are kept (it cannot start without them), and no
+	// entry can escape the folder.
+	if b, _ := os.ReadFile(filepath.Join(dir, "ggml.dll")); string(b) != "library-bytes" {
+		t.Errorf("library missing: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "escape.dll")); string(b) != "traversal-attempt" {
+		t.Errorf("a traversal entry was not contained: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape.dll")); err == nil {
+		t.Error("an archive entry escaped its folder")
 	}
 	// An archive without the runtime is refused.
 	var empty bytes.Buffer
 	zw = zip.NewWriter(&empty)
-	w, _ = zw.Create("README.txt")
+	w, _ := zw.Create("README.txt")
 	_, _ = w.Write([]byte("nothing here"))
 	_ = zw.Close()
-	if err := extractRuntime(empty.Bytes(), t.TempDir()+"/x"); err == nil {
+	if err := extractRuntime(empty.Bytes(), t.TempDir()); err == nil {
 		t.Fatal("a zip without the runtime was accepted")
 	}
-	if err := extractRuntime([]byte("not a zip"), t.TempDir()+"/x"); err == nil {
+	if err := extractRuntime([]byte("not a zip"), t.TempDir()); err == nil {
 		t.Fatal("garbage was accepted")
 	}
 }
