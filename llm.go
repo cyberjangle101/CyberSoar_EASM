@@ -255,10 +255,14 @@ func extractRuntime(blob []byte, dir string) error {
 		if base == "" || base == "." || base == ".." || strings.ContainsAny(base, `/\`) {
 			continue
 		}
-		// Explicitly contained: what is written must resolve inside dir.
-		dst := filepath.Join(dir, base)
-		rel, err := filepath.Rel(dir, dst)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		// Only plain file names are accepted, and the result must still sit
+		// directly inside dir (two independent guards against a crafted entry).
+		root := filepath.Clean(dir) + string(os.PathSeparator)
+		dst := root + base
+		if !strings.HasPrefix(dst, root) {
+			continue
+		}
+		if rel, err := filepath.Rel(dir, dst); err != nil || rel != base {
 			continue
 		}
 		total += int64(f.UncompressedSize64)
