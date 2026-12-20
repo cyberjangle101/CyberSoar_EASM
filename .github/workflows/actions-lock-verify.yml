@@ -1,0 +1,26 @@
+# Keeps .github/workflows/actions.lock in step with the workflows: every action a
+# workflow uses (directly or through a composite action) must be in the lockfile,
+# so a moved upstream tag cannot change what CI runs.
+name: Workflow lockfile
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify the workflow lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock --verify

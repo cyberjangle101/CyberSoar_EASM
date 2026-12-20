@@ -26,7 +26,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout (full history for secret scanning)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -51,11 +51,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Review dependency changes
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        uses: actions/dependency-review-action@v5.0.1
         with:
           fail-on-severity: high
 
@@ -67,7 +67,7 @@ jobs:
     # Semgrep's native Windows build cannot run these rules, so the SAST gate runs here on Linux.
     container: semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Run Semgrep
@@ -83,7 +83,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       # From PyPI with a pinned hash, not zizmorcore/zizmor-action: the repository only allows
@@ -91,7 +91,7 @@ jobs:
       - name: Install zizmor (hash-pinned)
         run: |
           python3 -m venv "$RUNNER_TEMP/zizmor"
-          echo "zizmor==1.31.1 --hash=sha256:58e878eb2dbd2c6183c105e1ac28c14f7dd1eca44a783f1fe2a69647d012c410" > "$RUNNER_TEMP/zizmor.txt"
+          echo "zizmor==1.32.0 --hash=sha256:84a6acb975accc13408786a2bd274b572537ca19c933ebbc13e78f3988562071" > "$RUNNER_TEMP/zizmor.txt"
           "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/zizmor.txt"
       # Flags script injection, unpinned or impostor action SHAs, broad permissions, persisted
       # credentials, cache poisoning and dangerous triggers. The token enables the online checks.
@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Install PSScriptAnalyzer (checksum-verified package)
@@ -139,19 +139,19 @@ jobs:
       actions: read # CodeQL reads workflow run metadata
     # One job (no matrix) so the check is reported under exactly this name.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/init@v4.39.4
         with:
           languages: go, javascript-typescript, actions
           # The extended security suite: more security queries than the default, still precision-checked.
           queries: security-extended
       - name: Build Go code for CodeQL
-        uses: github/codeql-action/autobuild@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/autobuild@v4.39.4
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/analyze@v4.39.4

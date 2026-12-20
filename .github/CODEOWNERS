@@ -1,2 +1,4 @@
 # Every change needs review from the repository owner.
 * @cyberjangle101
+# The workflow lockfile decides which commits CI runs: review it like a dependency bump.
+/.github/workflows/actions.lock @cyberjangle101
