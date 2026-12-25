@@ -84,6 +84,8 @@ Check 'EV-4.3' 'the PDF report still downloads with branding' ("$((Invoke-WebReq
 Check 'EV-4.4' 'a viewer cannot change the branding' ((Post $vw '/settings/branding' @{ colour = '#000000' }).c -eq 403)
 $null = Post $a '/settings/branding/reset'
 Check 'EV-4.5' 'reset removes the logo' ((Invoke-Page $a $B '/report/logo.png').c -eq 404)
+$rp = (Invoke-Page $a $B '/report').b
+Check 'EV-5.1' 'the report shows the time to fix' (($rp -match 'Typical time to fix') -and ($rp -match 'Oldest open'))
 
 $script:Results | Export-Csv (OutPath 'evidence-results.csv') -NoTypeInformation
 "{0} passed, {1} failed" -f @($script:Results | Where-Object Result -eq 'PASS').Count, @($script:Results | Where-Object Result -eq 'FAIL').Count

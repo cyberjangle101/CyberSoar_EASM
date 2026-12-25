@@ -46,7 +46,8 @@ type Report struct {
 	Domains        []string        `json:"domains"`                // the monitored domains this report covers
 	PreparedBy     string          `json:"prepared_by"`            // who asked for it (see PreparedBy)
 	Targets        []TargetSummary `json:"targets"`
-	Findings       []Finding       `json:"-"` // exported through MarshalJSON as apiFinding
+	FixTimes       []FixStat       `json:"time_to_fix"` // see fixtime.go
+	Findings       []Finding       `json:"-"`           // exported through MarshalJSON as apiFinding
 	AckedFindings  int             `json:"accepted_findings"`
 	Changes        []Event         `json:"changes"`
 	ChangeCounts   []kindCount     `json:"change_counts"`
@@ -161,7 +162,8 @@ func BuildReportOpts(st *Store, root string, since time.Time, invLimit int, opts
 		})
 		rep.Domains = append(rep.Domains, t.Domain)
 	}
-	if set, err := st.LoadSettings(); err == nil {
+	set, err := st.LoadSettings()
+	if err == nil {
 		rep.Organisation = set.OrgName
 	}
 	if rep.Brand, err = st.LoadBranding(); err != nil {
@@ -177,7 +179,7 @@ func BuildReportOpts(st *Store, root string, since time.Time, invLimit int, opts
 			rep.AckedFindings++
 		}
 	}
-	enrichReport(rep, all, since, opts) // also fills rep.Findings with the open findings that pass the filter
+	enrichReport(rep, all, since, opts, set) // also fills rep.Findings with the open findings that pass the filter
 	if invLimit > 0 {
 		if rep.Inventory, rep.InventoryTotal, err = st.Inventory(root, "", invLimit); err != nil {
 			return nil, err

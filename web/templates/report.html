@@ -61,6 +61,14 @@
   </table></div>
   {{end}}
   {{if .Actions}}<h3>Priority actions</h3><ol class="steps">{{range .Actions}}<li>{{.}}</li>{{end}}</ol>{{end}}
+  {{if $.R.FixTimes}}
+  <h3 id="fixtime">Time to fix</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Severity</th><th class="num">Fixed this period</th><th>Typical time to fix</th><th>Target</th><th class="num">Open</th><th>Oldest open</th><th class="num">Overdue</th></tr></thead>
+    <tbody>{{range $.R.FixTimes}}<tr><td><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span></td><td class="num">{{.Fixed}}</td><td>{{.Typical}}</td><td>{{.Target}}</td><td class="num">{{.Open}}</td><td>{{.Oldest}}</td><td class="num">{{if .Overdue}}<a href="/findings?assigned=overdue&amp;severity={{.Severity}}"><strong>{{.Overdue}}</strong></a>{{else}}0{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="muted small">{{fixNote}}</p>
+  {{end}}
   <p class="muted small">Score: 100 minus 12 per high-severity finding (up to 6), 4 per medium (up to 10) and 1 per low (up to 10). Good = nothing high or medium; Fair = medium findings or one high; Poor = two or more high. {{if $.R.AckedFindings}}{{$.R.AckedFindings}} accepted risk(s) are not counted.{{end}}</p>
 </section>
 {{end}}

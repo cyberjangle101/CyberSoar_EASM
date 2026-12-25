@@ -24,7 +24,7 @@ A token acts with its own role, and never more than its owner's current role. Ea
 | Request | Body |
 |---|---|
 | `POST /scan` | `{"target":"example.com","refresh":false}`. Answers 202 |
-| `POST /findings/{id}` | `{"action":"assign","assignee":"ana","due":"2027-01-31"}`. An empty or missing value clears it |
+| `POST /findings/{id}` | `{"action":"assign","assignee":"ana","due":"2027-01-31"}`. An empty or missing value clears it. Findings then show `fix_by`: the due date, or else the target for the severity from *Settings → Time to fix* |
 | `POST /findings/{id}` | `{"action":"accept","reason":"behind the VPN from March","until":"2027-03-31"}`. `until` is optional |
 | `POST /findings/{id}` | `{"action":"reopen"}`, for an accepted finding |
 

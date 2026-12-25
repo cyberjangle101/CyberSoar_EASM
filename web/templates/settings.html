@@ -24,6 +24,16 @@
     </div>
   </section>
 
+  <section class="card" id="fixdays">
+    <h2>Time to fix</h2>
+    <p class="muted">How many days your team has to fix a finding. After that it is marked <em>Overdue</em> and counted in the report. A due date on the finding itself comes first. Leave empty for no target.</p>
+    <div class="grid">
+      <label>High severity (days) <input name="fix_days_high" inputmode="numeric" value="{{with .S.FixDaysHigh}}{{.}}{{end}}" placeholder="e.g. 14"></label>
+      <label>Medium severity (days) <input name="fix_days_medium" inputmode="numeric" value="{{with .S.FixDaysMedium}}{{.}}{{end}}" placeholder="e.g. 30"></label>
+      <label>Low severity (days) <input name="fix_days_low" inputmode="numeric" value="{{with .S.FixDaysLow}}{{.}}{{end}}" placeholder="e.g. 90"></label>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Alerting</h2>
     <p class="muted">Alerts are only ever sent for <em>changes</em>: new subdomains, new IP addresses or DNS records, newly logged certificates, and new findings.</p>

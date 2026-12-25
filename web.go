@@ -126,6 +126,7 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 		"verifyLabel": verifyLabel,
 		"trustLabel":  trustLabel,
+		"fixNote":     func() string { return fixNote },
 		"statusLabel": statusLabel,
 		"count":       countOf,
 		"thirdParty":  func(kind string) bool { return thirdPartyKinds[kind] },
@@ -1675,6 +1676,17 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	for _, f := range ints {
 		if *f.dst, err = formInt(r, f.name, f.label); err != nil {
 			return cur, err
+		}
+	}
+	for _, f := range []struct {
+		dst         *int
+		name, label string
+	}{{&s.FixDaysHigh, "fix_days_high", "Days to fix high"}, {&s.FixDaysMedium, "fix_days_medium", "Days to fix medium"}, {&s.FixDaysLow, "fix_days_low", "Days to fix low"}} {
+		*f.dst = 0 // left empty: no target
+		if strings.TrimSpace(r.PostFormValue(f.name)) != "" {
+			if *f.dst, err = formInt(r, f.name, f.label); err != nil {
+				return cur, err
+			}
 		}
 	}
 	on := func(n string) bool { return r.PostFormValue(n) == "on" }

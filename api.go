@@ -59,7 +59,8 @@ type apiFinding struct {
 	ConfirmedBy  string `json:"confirmed_by,omitempty"`  // analyst who confirmed it by hand
 
 	Assignee string `json:"assignee,omitempty"`
-	Due      string `json:"due,omitempty"` // YYYY-MM-DD
+	Due      string `json:"due,omitempty"`    // YYYY-MM-DD
+	FixBy    string `json:"fix_by,omitempty"` // due, else the target date for the severity
 	Overdue  bool   `json:"overdue"`
 }
 
@@ -70,7 +71,7 @@ func apiFindings(in []Finding) []apiFinding {
 		a := apiFinding{ID: f.ID, Severity: f.Severity, Type: f.Kind, Title: i.Title, Target: f.Root, Host: f.Host, Detail: f.Detail,
 			Source: i.Source, Risk: i.Risk, Solution: i.Solution, Status: f.Status, FirstSeen: f.FirstSeen, LastSeen: f.LastSeen, Key: f.Key,
 			SeverityIsSet: f.SevOverride != "", Trust: f.Trust, TrustSources: f.TrustSources, ConfirmedBy: f.ConfirmBy,
-			Assignee: f.Assignee, Due: f.Due, Overdue: f.Overdue()}
+			Assignee: f.Assignee, Due: f.Due, FixBy: f.Deadline(), Overdue: f.Overdue()}
 		if f.SevOverride != "" {
 			a.ScanSeverity, a.SeverityNote, a.SeverityBy = f.ScanSev, f.SevReason, f.SevBy
 		}
