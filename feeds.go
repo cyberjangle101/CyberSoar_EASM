@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,8 @@ import (
 //
 // Some free sources publish a whole dataset instead of answering per-item queries: the
 // cloud providers' IP ranges, CISA's Known Exploited Vulnerabilities catalogue, the Tor
-// Project's exit list and the community's subdomain-takeover fingerprints. The agent
+// Project's exit list, the community's subdomain-takeover fingerprints and lists of
+// attacker infrastructure and ransomware victims (threat.go). The agent
 // downloads each at most once per its refresh period, checks that it parses and is
 // plausibly complete, keeps a compact copy in the (encrypted) database and keeps using
 // the last good copy when a download fails, so one bad day upstream changes nothing.
@@ -57,6 +59,11 @@ func defaultFeedURLs() feedURLs {
 		feedFastly:     "https://api.fastly.com/public-ip-list",
 		feedOracle:     "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json",
 		feedGitHub:     "https://api.github.com/meta",
+		feedIPsum:      "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
+		feedDROP:       "https://www.spamhaus.org/drop/drop_v4.json",
+		feedFeodo:      "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+		feedPhish:      "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
+		feedRansom:     "https://www.ransomlook.io/api/last/" + strconv.Itoa(ransomWindowDays),
 	}
 }
 
@@ -65,6 +72,7 @@ var feedRefresh = map[string]time.Duration{
 	feedKEV: 24 * time.Hour, feedTor: 6 * time.Hour, feedTakeover: 7 * 24 * time.Hour,
 	feedAWS: 24 * time.Hour, feedGCP: 24 * time.Hour, feedCloudflare: 7 * 24 * time.Hour,
 	feedFastly: 7 * 24 * time.Hour, feedOracle: 7 * 24 * time.Hour, feedGitHub: 7 * 24 * time.Hour,
+	feedIPsum: 24 * time.Hour, feedDROP: 24 * time.Hour, feedFeodo: 6 * time.Hour, feedPhish: 12 * time.Hour, feedRansom: 12 * time.Hour,
 }
 
 // feedStale is how old the last good copy may get before it is no longer used at all.
@@ -117,6 +125,13 @@ type Feeds struct {
 	tor      map[string]bool
 	takeover []TakeoverPrint
 	ranges   map[string][]cloudNet // per cloud feed
+
+	// Threat lists (threat.go).
+	ipsum  map[string]bool
+	drop   []DropNet
+	feodo  map[string]C2Entry
+	phish  map[string]string
+	claims []RansomClaim
 
 	nrd nrdCache // the optional newly registered domains feed (brandwatch.go)
 }
@@ -203,6 +218,16 @@ func (f *Feeds) download(ctx context.Context, name string) (json.RawMessage, err
 		v, err = parseTorList(body)
 	case feedTakeover:
 		v, err = parseTakeoverPrints(body)
+	case feedIPsum:
+		v, err = parseIPsum(body)
+	case feedDROP:
+		v, err = parseDROP(body)
+	case feedFeodo:
+		v, err = parseFeodo(body)
+	case feedPhish:
+		v, err = parsePhish(body)
+	case feedRansom:
+		v, err = parseRansomLook(body)
 	default:
 		v, err = parseCloudRanges(name, body)
 	}
@@ -241,6 +266,10 @@ func (f *Feeds) install(name string, data json.RawMessage, fetched time.Time) er
 			return err
 		}
 		f.takeover = p
+	case feedIPsum, feedDROP, feedFeodo, feedPhish, feedRansom:
+		if err := f.installThreat(name, data); err != nil {
+			return err
+		}
 	default:
 		var rs []CloudRange
 		if err := json.Unmarshal(data, &rs); err != nil {
@@ -258,6 +287,21 @@ func (f *Feeds) install(name string, data json.RawMessage, fetched time.Time) er
 	}
 	f.loaded[name] = fetched
 	return nil
+}
+
+// LoadStored brings the named feeds into memory from the database, without downloading, so
+// that pages show them after a restart.
+func (f *Feeds) LoadStored(names ...string) {
+	for _, name := range names {
+		if !f.Loaded(name).IsZero() {
+			continue
+		}
+		if st, ok := f.loadStored(name); ok {
+			if t, err := time.Parse(time.RFC3339, st.Fetched); err == nil {
+				_ = f.install(name, st.Data, t) // an old or unreadable copy is simply not shown
+			}
+		}
+	}
 }
 
 func (f *Feeds) loadStored(name string) (storedFeed, bool) {
@@ -577,6 +621,14 @@ func (s *Scanner) enabledFeeds() []string {
 	}
 	if in.Cloud {
 		out = append(out, cloudFeeds...)
+	}
+	for _, x := range []struct {
+		on   bool
+		name string
+	}{{in.IPsum, feedIPsum}, {in.DROP, feedDROP}, {in.Feodo, feedFeodo}, {in.OpenPhish, feedPhish}, {in.Ransomware, feedRansom}} {
+		if x.on {
+			out = append(out, x.name)
+		}
 	}
 	return out
 }

@@ -107,7 +107,7 @@ func TestMCPEndpoint(t *testing.T) {
 		}
 		return strings.Join(n, ",")
 	}
-	if got := toolNames(vt); got != "search,list_targets,list_findings,get_finding,list_assets,list_events" {
+	if got := toolNames(vt); got != "search,list_targets,list_findings,get_finding,list_assets,list_events,threat_overview,lookup_threat" {
 		t.Fatalf("viewer tools: %s", got)
 	}
 	if got := toolNames(at); !strings.HasSuffix(got, ",request_scan") {

@@ -39,6 +39,8 @@ type extraData struct {
 	leaks   map[string]int // breach name -> number of accounts (nil when not checked)
 	leakErr bool
 
+	stealers *StealerReport // infostealer infections (nil when not checked)
+
 	repos   []repoHit
 	repoErr bool
 
@@ -90,6 +92,16 @@ func (s *Scanner) gatherExtra(ctx context.Context, t *Target, disc *Discovery, r
 		default:
 			d.leakErr = true
 			s.log.Warn("leaked-account check failed", "domain", root, "err", err)
+		}
+	}
+	if cfg.Intel.HudsonRock && s.enr != nil {
+		s.prog("Stolen logins", 89, "Hudson Rock")
+		rep, err := s.enr.Infostealers(ctx, root)
+		s.health.Record("hudsonrock", "scan", err == nil, 0, err)
+		if err != nil {
+			s.log.Warn("stolen-login check failed", "domain", root, "err", err)
+		} else {
+			d.stealers = rep
 		}
 	}
 	if cfg.Intel.GitHub.Enabled && s.enr != nil {
@@ -154,21 +166,24 @@ func (s *Scanner) lookalikes(ctx context.Context, t *Target, results map[string]
 	var mu sync.Mutex
 	jobs := make(chan lookalike)
 	var wg sync.WaitGroup
+	var cr crashes
 	workers := min(max(s.cfg.DNS.Workers, 1), 16)
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for c := range jobs {
-				hit, known := s.checkLookalike(ctx, c, me)
-				mu.Lock()
-				if known {
-					d.lookChecked[c.Domain] = true
-				}
-				if hit != nil && !own[c.Domain] {
-					d.lookHits = append(d.lookHits, *hit)
-				}
-				mu.Unlock()
+				cr.do(func() {
+					hit, known := s.checkLookalike(ctx, c, me)
+					mu.Lock()
+					if known {
+						d.lookChecked[c.Domain] = true
+					}
+					if hit != nil && !own[c.Domain] {
+						d.lookHits = append(d.lookHits, *hit)
+					}
+					mu.Unlock()
+				})
 			}
 		}()
 	}
@@ -182,6 +197,7 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+	cr.raise()
 	// Only a full pass counts: after an interruption nothing may be treated as "not registered".
 	d.lookRan = ctx.Err() == nil && !s.res.Unreachable()
 	if !d.lookRan {
@@ -555,6 +571,9 @@ func (s *Scanner) applyExtra(tx *Tx, t *Target, d *extraData, now string, emit e
 		raise("leak:"+root+":"+br, "leaked-credentials", sev, root,
 			fmt.Sprintf("%d account(s) at %s appear in the %q breach. Open your Have I Been Pwned domain dashboard to see which.", n, root, br), "Have I Been Pwned")
 	}
+	if sev, detail := d.stealers.finding(root); sev != "" {
+		raise("stealer:"+root, "infostealer-exposure", sev, root, detail, "Hudson Rock")
+	}
 	for _, r := range d.repos {
 		detail := fmt.Sprintf("The public repository github.com/%s mentions %s near the word %q (%s). Check whether it holds real secrets: %s", r.Repo, root, r.Term, strings.Join(r.Files, ", "), r.URL)
 		raise("repo:"+root+":"+r.Repo, "repo-exposure", "medium", root, detail, "GitHub code search")
@@ -595,6 +614,9 @@ func (d *extraData) reliableFor(kind, key string) bool {
 	if kind == "phishing-clone" {
 		p := strings.SplitN(key, ":", 3)
 		return d.lookRan && len(p) == 3 && (d.cloneChecked[p[2]] || d.lookChecked[p[2]] && !d.isHit(p[2])) // visited and no longer a copy, or gone
+	}
+	if kind == "infostealer-exposure" {
+		return d.stealers != nil // answered, and knows of none any more
 	}
 	if kind == "archived-exposure" {
 		return d.archiveRan && !d.archiveKeys[key] // the archive answered and no longer holds such files (for example, it removed them on request)

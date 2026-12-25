@@ -18,11 +18,12 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 
 - **Passive discovery at no cost:** certificate transparency (crt.sh, CertSpotter), HackerTarget, urlscan.io and ip.thc.org with no key; more sources with free or paid keys
 - **DNS, ownership and exposure:** resolves every name, maps addresses to their network owner (Team Cymru, RIPEstat) to spot assets outside your expected networks, and adds open ports and CVEs from Shodan InternetDB and optional keyed sources
+- **Threat intelligence:** your names and addresses are compared, on your own machine, with lists of botnet servers, criminal networks and ransomware claims; one page shows what concerns you and looks up any address, domain, CVE or supplier
 - **Findings with evidence:** each finding gives its source of evidence, the risk and the fix, with links to check it yourself; every rule is listed in [docs/RULES.md](docs/RULES.md)
 - **Delta-only alerting:** email, Slack, Teams, webhooks, Jira, and syslog/SIEM over TLS to a collector on your own network, only when something changes, so routine scans stay quiet
 - **Web interface:** dashboard, findings, asset inventory, reports (page, PDF, CSV, JSON, SARIF, STIX), an [API](docs/API.md), and an MCP endpoint for AI assistants ([docs/MCP.md](docs/MCP.md))
 - **Users and access:** viewer, analyst and admin roles, two-factor sign-in, Active Directory sign-in and an audit trail
-- **Optional checks, off by default:** active checks of your own hosts (TLS, headers, exposed files, screenshots), archived files that should not be public (from the Wayback Machine) and threat intelligence (look-alike domains, including new domains that contain your name, leaked accounts, public code)
+- **Optional checks, off by default:** active checks of your own hosts (TLS, headers, exposed files, screenshots), archived files that should not be public (from the Wayback Machine) and threat intelligence (look-alike domains, including new domains that contain your name, leaked accounts, logins stolen by malware, public code)
 - **Encrypted local state:** an embedded SQLite database, encrypted at rest, so there is nothing else to install
 - **Runs anywhere:** a workstation program, a Windows or Linux service, or a container on Docker and Kubernetes ([docs/KUBERNETES.md](docs/KUBERNETES.md))
 - **Signed self-updates:** the agent installs a new release only after checking its signature
@@ -88,6 +89,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 | Dashboard | Add domains, see status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
 | Findings | Severity, finding, source of evidence, risk, recommended fix; accept risk / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
+| Threat intelligence | Threats that concern you, a lookup for addresses, domains, CVEs and names, exploited vulnerabilities on your addresses, newly exploited ones, and ransomware claims |
 | Events | The change log that drives email alerts |
 | Assistant | Ask questions about the stored data in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). Uses any OpenAI-compatible model server (a local Ollama by default; a hosted one with a key) and is strictly read-only: it can search and summarise, never start scans or change anything |
 | Report | Summary for any period, CSV/JSON export |

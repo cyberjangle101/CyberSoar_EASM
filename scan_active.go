@@ -128,6 +128,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 	s.prog("Checking web services", 80, fmt.Sprintf("%d probes", len(jobs)))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var cr crashes
 	sem := make(chan struct{}, cfg.Concurrency)
 	for _, j := range jobs {
 		if ctx.Err() != nil {
@@ -138,6 +139,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		go func(j probeJob) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer cr.catch()
 			wr := pr.probeWeb(ctx, j.host, j.ip, j.port, schemeFor(j.port))
 			wr.Takeover = s.unclaimedService(results[j.host], wr.rootBody)
 			wr.rootBody = nil
@@ -163,6 +165,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		go func(host, provider, name string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer cr.catch()
 			br := pr.checkBucket(ctx, provider, name)
 			mu.Lock()
 			d.buckets[host] = append(d.buckets[host], br)
@@ -173,6 +176,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		}(b.host, b.provider, b.name)
 	}
 	wg.Wait()
+	cr.raise()
 	sort.Slice(d.results, func(i, j int) bool {
 		if d.results[i].Host != d.results[j].Host {
 			return d.results[i].Host < d.results[j].Host
@@ -205,6 +209,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			go func(host string, sr storageRef) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer cr.catch()
 				br := pr.checkBucket(ctx, sr.Provider, sr.Name)
 				br.Via = sr.Via
 				mu.Lock()
@@ -216,6 +221,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			}(onHost[i], sr)
 		}
 		wg.Wait()
+		cr.raise()
 	}
 
 	// EASM-WEB-009: is every domain the pages load scripts from still registered?

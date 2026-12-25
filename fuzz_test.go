@@ -358,3 +358,47 @@ func FuzzBrowserCommand(f *testing.F) {
 		}
 	})
 }
+
+func FuzzThreatFeeds(f *testing.F) {
+	for _, b := range threatFixtures() {
+		f.Add(b)
+	}
+	f.Add([]byte("hxxps://a[.]test/x"))
+	f.Add([]byte(`{"employees":1,"users":"2","stealerFamilies":{"x":1},"data":{"employees_urls":[{"occurrence":1,"url":"https://a.example.test"}]}}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		_, _ = parseIPsum(b)
+		_, _ = parseFeodo(b)
+		if l, err := parseDROP(b); err == nil && len(l) < 50 {
+			t.Fatal("short DROP list accepted")
+		}
+		if m, err := parsePhish(b); err == nil {
+			for h, u := range m {
+				if cleanHost(h) != h || strings.ContainsAny(u, "?\n") {
+					t.Fatalf("phishing entry %q %q", h, u)
+				}
+			}
+		}
+		if l, err := parseRansomLook(b); err == nil {
+			for _, c := range l {
+				if c.Victim == "" || c.Group == "" || c.Date == "" || strings.ContainsAny(c.Victim+c.Group, "\n\r\x00") {
+					t.Fatalf("claim %+v", c)
+				}
+				_ = matchClaim(c, "example.test", []string{"example"})
+			}
+		}
+		if r, err := parseStealers(b, "example.test"); err == nil {
+			_, _ = r.finding("example.test")
+			for _, s := range r.Sites {
+				if !underDomain(s, "example.test") {
+					t.Fatalf("site %q", s)
+				}
+			}
+		}
+		if ind, ok := parseIndicator(string(b)); ok {
+			if ind.Value == "" || (ind.Type == "domain" || ind.Type == "ip") && cleanHost(ind.Value) != ind.Value {
+				t.Fatalf("indicator %+v", ind)
+			}
+			_ = hasMention(strings.ToLower(string(b)), strings.ToLower(ind.Value))
+		}
+	})
+}

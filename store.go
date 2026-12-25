@@ -117,6 +117,7 @@ var schemaStmts = []string{
 var findingKinds = map[string]bool{"tls-expired": true, "tls-expiring": true, "tls-hostname": true, "tls-untrusted": true, "tls-legacy": true,
 	"default-page": true, "exposed-path": true, "no-https-redirect": true, "bucket-public": true, "bucket-takeover": true, "dangling-cname": true, "asn-unexpected": true, "private-ip": true, "email-auth": true,
 	"lookalike-domain": true, "leaked-credentials": true, "repo-exposure": true, "archived-exposure": true, "cloud-datastore": true,
+	"listed-malicious": true, "ransomware-claim": true, "infostealer-exposure": true,
 	"exposed-service": true, "known-vuln": true, "ip-flagged": true, "eol-software": true, "domain-expiry": true,
 	"dangling-ns": true, "dangling-mx": true, "domain-unlocked": true, "dns-wildcard": true, "ct-unauthorized-ca": true, "shadow-it-ct-subdomain": true,
 	"directory-listing": true, "exposed-api-schema": true, "cors-credential-leak": true, "debug-mode-enabled": true, "second-order-script-takeover": true,
@@ -1172,17 +1173,6 @@ func (s *Store) GetFinding(id int64) (*Finding, error) {
 	return &f, nil
 }
 
-// SetFindingStatus acknowledges, reopens or resolves a finding.
-func (s *Store) SetFindingStatus(id int64, status string) error {
-	if status != "open" && status != "ack" {
-		return errors.New("invalid finding status")
-	}
-	if status == "open" {
-		return s.ReopenFinding(id)
-	}
-	return s.AcceptRisk(id, "system", "acknowledged", "")
-}
-
 // EventFilter selects events for the Events page.
 type EventFilter struct {
 	Root, Kind, MinSeverity, Since string
@@ -1359,12 +1349,6 @@ func (t *Tx) AddSubdomain(root, host, sources, now string) (bool, error) {
 		_, err = t.tx.Exec(`UPDATE subdomains SET last_seen=?, sources=?, gone='' WHERE root=? AND host=?`, now, sources, root, host)
 	}
 	return isNew, err
-}
-
-// AddRecord records a DNS record and reports whether it is new.
-func (t *Tx) AddRecord(root, host, rtype, value, now string) (bool, error) {
-	st, err := t.SeeRecord(root, host, rtype, value, now)
-	return st != recSame, err
 }
 
 // recState says what seeing a DNS record meant.

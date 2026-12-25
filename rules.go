@@ -19,7 +19,7 @@ const (
 // Rule categories, in the order the reference lists them.
 var ruleCategories = []string{
 	"DNS and domain", "Email authentication", "TLS and HTTPS", "Web exposure", "Cloud and storage",
-	"Exposure intelligence", "Threat intelligence (off by default)",
+	"Exposure intelligence", "Threat lists and ransomware", "Threat intelligence (off by default)",
 }
 
 type ruleMeta struct {
@@ -156,8 +156,8 @@ var ruleIndex = map[string]ruleMeta{
 		"An intelligence source reports one of the risky ports open on an address of the domain. Addresses on a CDN edge are skipped: tagged cdn by Shodan, or inside the published Cloudflare, Fastly, CloudFront or GitHub Pages ranges."},
 	"known-vuln": {"EASM-EXP-002", "Exposure intelligence", modeIntel, "High with any CVE in CISA KEV, an EPSS of 50% or more, or 10 or more CVEs; otherwise Medium",
 		"Shodan lists CVEs for the software versions seen on an address. CVEs in CISA KEV come first, then the highest FIRST EPSS scores. Shodan data alone leaves the finding unconfirmed (not counted or alerted): with active checks on, it is trusted when the agent's own web check sees the server announce the same product at the same version (Server or X-Powered-By header), or when an analyst confirms it."},
-	"ip-flagged": {"EASM-EXP-003", "Exposure intelligence", modeIntel, "High when Shodan tags it, Medium when only SANS ISC reports it",
-		"Shodan tags an address compromised, malware or doublepulsar, or SANS ISC shows it recently attacking: reports in the last 30 days from at least 100 DShield sensors, or a compromised-host feed listing (Emerging Threats compromised, CINS Army) seen in the last 30 days. Older or sparser ISC data is kept as evidence only. The two sources are independent, so together they make the finding trusted."},
+	"ip-flagged": {"EASM-EXP-003", "Exposure intelligence", modeIntel, "High when Shodan tags it, Medium when only SANS ISC or IPsum reports it",
+		"Shodan tags an address compromised, malware or doublepulsar, or SANS ISC shows it recently attacking: reports in the last 30 days from at least 100 DShield sensors, or a compromised-host feed listing (Emerging Threats compromised, CINS Army) seen in the last 30 days. Older or sparser ISC data is kept as evidence only. Or IPsum lists it on three or more public blacklists. The sources are independent, so any two together make the finding trusted."},
 	"tor-exit": {"EASM-EXP-005", "Exposure intelligence", "Passive: Tor Project exit list (download)", "Medium",
 		"An address the domain's names resolve to is on the Tor Project's current exit-node list."},
 	"unauthenticated-datastore": {"EASM-EXP-006", "Exposure intelligence", modeActive, "High; Medium for Prometheus, which exposes configuration and metrics rather than data",
@@ -170,6 +170,14 @@ var ruleIndex = map[string]ruleMeta{
 		"With network-service checks on: a web service answers an NTLM NEGOTIATE (on / and, for Microsoft-looking hosts, the usual Exchange, AD FS and certificate-services paths) with a challenge that names the Active Directory domain, computer or Windows build."},
 	"eol-software": {"EASM-EXP-004", "Exposure intelligence", modeIntel, "Medium",
 		"Shodan tags an address eol-os or eol-product."},
+
+	// Threat lists: downloaded and matched on this machine, nothing is sent
+	"listed-malicious": {"EASM-THREAT-001", "Threat lists and ransomware", modeOSINT, "High",
+		"A public address one of the domain's names points at is a botnet control server on Feodo Tracker, or lies in a network on the Spamhaus DROP list; or (off by default) OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages."},
+	"ransomware-claim": {"EASM-THREAT-002", "Threat lists and ransomware", modeOSINT, "High when the post names the domain, Medium when only the name matches",
+		"A post on a ransomware leak site in the last 90 days (RansomLook) gives the domain as the victim or names it in its text, or the victim's name, without words such as Inc or Ltd, is exactly the domain's own name or a configured brand word of four letters or more. Closed by hand."},
+	"infostealer-exposure": {"EASM-THREAT-003", "Threat intelligence (off by default)", modeOSINT, "High when staff logins are among them, Medium for customers' or users' logins only",
+		"Hudson Rock knows of at least one computer infected with password-stealing malware that held a login for the domain."},
 
 	// Threat intelligence: outside your own attack surface, so off unless switched on in Settings
 	"lookalike-domain": {"EASM-BRAND-001", "Threat intelligence (off by default)", modeOSINT, "Medium when it accepts email (MX), otherwise Low",
@@ -220,6 +228,12 @@ var dataSources = []dataSource{
 	{"Tor Project exit list", "Reputation of your own addresses (download)", "None", "Nothing (plain download)", "On", "EXP-005"},
 	{"CISA Known Exploited Vulnerabilities", "Vulnerability intelligence (download)", "None", "Nothing (plain download)", "On", "EXP-002 severity and ordering"},
 	{"FIRST EPSS", "Vulnerability intelligence", "None", "CVE identifiers", "On", "EXP-002 severity and ordering"},
+	{"Feodo Tracker (abuse.ch)", "Threat list: botnet control servers (download)", "None", "Nothing (plain download)", "On", "THREAT-001"},
+	{"Spamhaus DROP", "Threat list: criminal networks (download)", "None", "Nothing (plain download)", "On", "THREAT-001"},
+	{"IPsum", "Threat list: addresses on three or more blacklists (download)", "None", "Nothing (plain download)", "On", "EXP-003 (an independent second source to Shodan's tags)"},
+	{"RansomLook", "Ransomware leak-site posts (download)", "None", "Nothing (plain download, matched on this machine)", "On", "THREAT-002"},
+	{"OpenPhish community feed", "Threat list: phishing pages (download)", "None", "Nothing (plain download)", "Off (non-commercial use only)", "THREAT-001"},
+	{"Hudson Rock", "Logins stolen by malware", "None", "The domain name", "Off", "THREAT-003"},
 	{"can-i-take-over-xyz fingerprints", "Takeover intelligence (download)", "None", "Nothing (plain download)", "On", "DNS-001, DNS-007"},
 	{"Have I Been Pwned", "Leak monitoring", "Paid key, verified domain", "The domain name", "Off until a key is saved", "BRAND-002"},
 	{"GitHub code search", "Leak monitoring", "Token", "The domain name", "Off until a token is saved", "BRAND-003"},

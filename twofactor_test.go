@@ -160,6 +160,37 @@ func TestTwoFactorFlow(t *testing.T) {
 		t.Fatal("disabled without proof")
 	}
 
+	// new recovery codes need the password and a code, and replace the old ones
+	storedCodes := func() string {
+		u, err := e.store.FindUserFold("tina")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Recovery
+	}
+	old := storedCodes()
+	b.post("/account/2fa/recovery", url.Values{"current": {"correct horse battery"}, "code": {"000000"}})
+	if storedCodes() != old {
+		t.Fatal("recovery codes replaced without a valid code")
+	}
+	freshCode := func() string { // the current step may be used already: the next one is accepted too
+		c, err := totpCode(secret, time.Now().Unix()/30+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	b.post("/account/2fa/recovery", url.Values{"current": {"correct horse battery"}, "code": {freshCode()}})
+	if storedCodes() == old {
+		t.Fatal("recovery codes not replaced")
+	}
+	if c, _ := login(codes[1]); c != 401 {
+		t.Errorf("a replaced recovery code still works: %d", c)
+	}
+	if _, au, _ := admin.get("/audit"); !strings.Contains(au, "2fa.recovery-new") {
+		t.Error("new recovery codes not audited")
+	}
+
 	// administrator reset needs the administrator's own password
 	admin.post("/users/"+itoa(u.ID)+"/reset2fa", url.Values{})
 	if u, _ := e.store.FindUserFold("tina"); !u.TOTPOn {

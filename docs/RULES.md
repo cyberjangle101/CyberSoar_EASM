@@ -9,7 +9,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Passive checks** read public DNS, registration data (RDAP) and public sources. They send nothing to the organisation's own servers.
 * **Active checks** connect to the organisation's own web servers and are off unless switched on (Settings → Active checks, or the first-scan option when a domain is added). They use read-only `GET` requests and TLS handshakes, follow no redirects, connect only to public routable addresses, and by default only to addresses inside the domain's expected ownership. Exposed-file and login-portal path checks need the separate *exposed files* option.
 * **Third-party intelligence** (Shodan InternetDB, Shodan, Censys) is often stale. Its findings are *Unconfirmed* until a second, independent source agrees: Censys, the agent's own active check, SANS ISC attack reports (for flagged addresses), or an analyst. InternetDB and the Shodan API count as one source. Unconfirmed findings are listed but not alerted, counted or reported.
-* **Threat intelligence** (look-alike domains, public code, leaked accounts) looks outside the organisation's own attack surface: other people's domains, public code and breaches. It is noisier and serves a threat-intelligence team rather than exposure management, so each check is off unless switched on (Settings → Threat intelligence). Switching one off closes its open findings; accepted risks are kept.
+* **Threat intelligence** (look-alike domains, public code, leaked accounts, stolen logins) looks outside the organisation's own attack surface: other people's domains, public code and breaches. It is noisier and serves a threat-intelligence team rather than exposure management, so each check is off unless switched on (Settings → Threat intelligence). Switching one off closes its open findings; accepted risks are kept.
 * **Resolution.** A finding resolves automatically only when a later scan actually re-checked the thing it is about and found it fixed; an outage or unreachable server never closes a finding.
 * **Severity** is High, Medium, Low or Info; analysts can override it per finding with a reason.
 
@@ -44,7 +44,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-DNS-013 | Wildcard DNS answers for any name | `dns-wildcard` | Passive: DNS | Low |
 | EASM-EXP-001 | Sensitive service reachable from the internet | `exposed-service` | Third-party intelligence (needs a second source to be trusted) | High for the high-risk ports, Medium for the other risky ports (see risky ports) |
 | EASM-EXP-002 | Host associated with known vulnerabilities (CVEs) | `known-vuln` | Third-party intelligence (needs a second source to be trusted) | High with any CVE in CISA KEV, an EPSS of 50% or more, or 10 or more CVEs; otherwise Medium |
-| EASM-EXP-003 | Address flagged as compromised or malicious | `ip-flagged` | Third-party intelligence (needs a second source to be trusted) | High when Shodan tags it, Medium when only SANS ISC reports it |
+| EASM-EXP-003 | Address flagged as compromised or malicious | `ip-flagged` | Third-party intelligence (needs a second source to be trusted) | High when Shodan tags it, Medium when only SANS ISC or IPsum reports it |
 | EASM-EXP-004 | End-of-life operating system or software | `eol-software` | Third-party intelligence (needs a second source to be trusted) | Medium |
 | EASM-EXP-005 | Address is a Tor exit node | `tor-exit` | Passive: Tor Project exit list (download) | Medium |
 | EASM-EXP-006 | Database, cache or control API answers without a password | `unauthenticated-datastore` | Active: connects to the organisation's own servers (opt-in) | High; Medium for Prometheus, which exposes configuration and metrics rather than data |
@@ -75,6 +75,9 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-MAIL-022 | DMARC reports go to a domain anyone can register | `email-auth/dmarc-report-takeover` | Passive: DNS | Medium |
 | EASM-MAIL-023 | DMARC reports are not accepted by their destination | `email-auth/dmarc-reports-refused` | Passive: DNS | Low |
 | EASM-MAIL-024 | DKIM key depends on a domain anyone can register | `email-auth/dkim-takeover` | Passive: DNS | High when the domain is not registered, Medium when it is registered but withdrawn from DNS |
+| EASM-THREAT-001 | Your name or address is on a list of criminal infrastructure | `listed-malicious` | Passive: public sources (OSINT) | High |
+| EASM-THREAT-002 | A ransomware group claims to have attacked you | `ransomware-claim` | Passive: public sources (OSINT) | High when the post names the domain, Medium when only the name matches |
+| EASM-THREAT-003 | Logins for your domain were stolen by malware | `infostealer-exposure` | Passive: public sources (OSINT) | High when staff logins are among them, Medium for customers' or users' logins only |
 | EASM-TLS-001 | TLS certificate has expired | `tls-expired` | Active: connects to the organisation's own servers (opt-in) | High |
 | EASM-TLS-002 | TLS certificate expires soon | `tls-expiring` | Active: connects to the organisation's own servers (opt-in) | High within 7 days, Medium within 30 |
 | EASM-TLS-003 | TLS certificate does not match the host name | `tls-hostname` | Active: connects to the organisation's own servers (opt-in) | Medium |
@@ -105,7 +108,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-WEB-014 | Web server runs software that is no longer supported | `outdated-software` | Active: connects to the organisation's own servers (opt-in) | Medium |
 | EASM-WEB-015 | Web page uses a JavaScript library with a known hole | `vulnerable-js-library` | Active: connects to the organisation's own servers (opt-in) | Medium or Low, by the hole (see vulnerable JavaScript libraries) |
 
-87 rules.
+90 rules.
 
 ## DNS and domain
 
@@ -863,10 +866,10 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `ip-flagged`
 * **Collection:** Third-party intelligence (needs a second source to be trusted)
-* **Triggered when:** Shodan tags an address compromised, malware or doublepulsar, or SANS ISC shows it recently attacking: reports in the last 30 days from at least 100 DShield sensors, or a compromised-host feed listing (Emerging Threats compromised, CINS Army) seen in the last 30 days. Older or sparser ISC data is kept as evidence only. The two sources are independent, so together they make the finding trusted.
-* **Severity:** High when Shodan tags it, Medium when only SANS ISC reports it
-* **Evidence:** Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days
-* **Why it matters:** Shodan tags this IP as compromised, running malware or carrying a known backdoor, or SANS ISC has recently seen it attacking other systems. It may be hosting attacker tooling or be part of a botnet. SANS ISC alone shows attacking traffic, not how it started, so it is rated Medium.
+* **Triggered when:** Shodan tags an address compromised, malware or doublepulsar, or SANS ISC shows it recently attacking: reports in the last 30 days from at least 100 DShield sensors, or a compromised-host feed listing (Emerging Threats compromised, CINS Army) seen in the last 30 days. Older or sparser ISC data is kept as evidence only. Or IPsum lists it on three or more public blacklists. The sources are independent, so any two together make the finding trusted.
+* **Severity:** High when Shodan tags it, Medium when only SANS ISC or IPsum reports it
+* **Evidence:** Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days; and IPsum, which lists addresses on three or more public blacklists
+* **Why it matters:** Shodan tags this IP as compromised, running malware or carrying a known backdoor, or SANS ISC has recently seen it attacking other systems, or several public blacklists name it. It may be hosting attacker tooling or be part of a botnet. SANS ISC and blacklists show unwanted traffic, not how it started, so on their own they are rated Medium.
 * **What to do:** Check what this address sends out and whether it is still yours (cloud addresses change hands). Treat the host as potentially compromised: isolate it, investigate, and rebuild from a known-good image if confirmed.
 
 ### EASM-EXP-004: End-of-life operating system or software
@@ -928,6 +931,28 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** Active check: an NTLM sign-in offer (NEGOTIATE) to the web service, reading the server's challenge
 * **Why it matters:** The challenge names the internal Active Directory domain, the server's computer name and its Windows build. That helps an attacker aim password spraying and pick exploits, and confirms an internal Windows server is reachable.
 * **What to do:** Prefer modern sign-in (Kerberos behind a gateway, or SAML/OIDC) on internet-facing services, and keep Windows servers patched. Where NTLM must stay, accept the risk with a note.
+
+## Threat lists and ransomware
+
+### EASM-THREAT-001: Your name or address is on a list of criminal infrastructure
+
+* **Finding type:** `listed-malicious`
+* **Collection:** Passive: public sources (OSINT)
+* **Triggered when:** A public address one of the domain's names points at is a botnet control server on Feodo Tracker, or lies in a network on the Spamhaus DROP list; or (off by default) OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages.
+* **Severity:** High
+* **Evidence:** Threat lists downloaded and matched on this machine: Feodo Tracker (botnet control servers), Spamhaus DROP (criminal networks) and OpenPhish (phishing pages)
+* **Why it matters:** These lists hold confirmed abuse. Either a server of yours was broken into and is used to control malware or host phishing, or one of your names points at an address that criminals now use. Visitors may be attacked under your name, and other organisations block listed addresses.
+* **What to do:** Find out who runs the address. If it is your server, treat it as compromised: isolate it, keep its disk and logs, and rebuild it. If it is not, remove the DNS record that points there. For a phishing page, take it down and look for how it was put there. Then ask the list to remove the entry.
+
+### EASM-THREAT-002: A ransomware group claims to have attacked you
+
+* **Finding type:** `ransomware-claim`
+* **Collection:** Passive: public sources (OSINT)
+* **Triggered when:** A post on a ransomware leak site in the last 90 days (RansomLook) gives the domain as the victim or names it in its text, or the victim's name, without words such as Inc or Ltd, is exactly the domain's own name or a configured brand word of four letters or more. Closed by hand.
+* **Severity:** High when the post names the domain, Medium when only the name matches
+* **Evidence:** RansomLook (posts on ransomware leak sites), downloaded and matched on this machine
+* **Why it matters:** Ransomware groups list organisations they say they stole data from, usually days before publishing it. A real claim means someone had access to your network, and that customers, regulators and journalists may contact you soon.
+* **What to do:** First check that the post is about your organisation and not one with a similar name. If it may be real, start your incident response: look for signs of intrusion and large outgoing transfers, preserve logs, and involve your legal, data-protection and insurance contacts. Do not contact the group or download the data yourself. If it is not about you, accept the risk with a note.
 
 ## Threat intelligence (off by default)
 
@@ -991,6 +1016,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Why it matters:** Your code uses a package name that does not exist on the public registry. An attacker who publishes a package with that name can get their code run on build servers and developers' machines that also look in the public registry (dependency confusion).
 * **What to do:** Publish a placeholder under that name or reserve your npm scope, configure package managers to fetch internal packages only from your private registry, and stop serving source maps and package files from production sites.
 
+### EASM-THREAT-003: Logins for your domain were stolen by malware
+
+* **Finding type:** `infostealer-exposure`
+* **Collection:** Passive: public sources (OSINT)
+* **Triggered when:** Hudson Rock knows of at least one computer infected with password-stealing malware that held a login for the domain.
+* **Severity:** High when staff logins are among them, Medium for customers' or users' logins only
+* **Evidence:** Hudson Rock (free infostealer lookup)
+* **Why it matters:** Password-stealing malware on someone's computer copied saved passwords and session cookies, including logins for your domain. Criminals trade these, and a stolen session cookie can get past two-factor sign-in. Many ransomware attacks start this way.
+* **What to do:** For staff logins: reset the passwords and end every open session of the people affected, check the sign-in logs of the listed sites, and have the infected computer cleaned, including private ones used for work. Require phishing-resistant two-factor sign-in. For customers' logins: consider forced resets. Hudson Rock can name the accounts once you have shown that you own the domain.
+
 ## Data sources
 
 Every external source the agent can use, whether it needs a key, what it is sent and which rules it feeds. Each one can be switched off in Settings, and System health shows whether it is working. Sources that publish a whole dataset are downloaded at most once a day (Tor: every 6 hours, slow-changing lists: weekly), checked before use, kept in the encrypted database, and the last good copy stays in use when a download fails.
@@ -1023,6 +1058,12 @@ Every external source the agent can use, whether it needs a key, what it is sent
 | Tor Project exit list | Reputation of your own addresses (download) | None | Nothing (plain download) | On | EXP-005 |
 | CISA Known Exploited Vulnerabilities | Vulnerability intelligence (download) | None | Nothing (plain download) | On | EXP-002 severity and ordering |
 | FIRST EPSS | Vulnerability intelligence | None | CVE identifiers | On | EXP-002 severity and ordering |
+| Feodo Tracker (abuse.ch) | Threat list: botnet control servers (download) | None | Nothing (plain download) | On | THREAT-001 |
+| Spamhaus DROP | Threat list: criminal networks (download) | None | Nothing (plain download) | On | THREAT-001 |
+| IPsum | Threat list: addresses on three or more blacklists (download) | None | Nothing (plain download) | On | EXP-003 (an independent second source to Shodan's tags) |
+| RansomLook | Ransomware leak-site posts (download) | None | Nothing (plain download, matched on this machine) | On | THREAT-002 |
+| OpenPhish community feed | Threat list: phishing pages (download) | None | Nothing (plain download) | Off (non-commercial use only) | THREAT-001 |
+| Hudson Rock | Logins stolen by malware | None | The domain name | Off | THREAT-003 |
 | can-i-take-over-xyz fingerprints | Takeover intelligence (download) | None | Nothing (plain download) | On | DNS-001, DNS-007 |
 | Have I Been Pwned | Leak monitoring | Paid key, verified domain | The domain name | Off until a key is saved | BRAND-002 |
 | GitHub code search | Leak monitoring | Token | The domain name | Off until a token is saved | BRAND-003 |

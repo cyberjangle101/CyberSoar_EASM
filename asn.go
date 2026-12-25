@@ -75,6 +75,7 @@ func (a *ASNResolver) LookupMany(ctx context.Context, ips []string) map[string]*
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var cr crashes
 	var doneN atomic.Int64
 	sem := make(chan struct{}, 8)
 	for _, ip := range ips {
@@ -86,6 +87,7 @@ func (a *ASNResolver) LookupMany(ctx context.Context, ips []string) map[string]*
 		go func(ip string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer cr.catch()
 			defer func() {
 				if a.progress != nil {
 					a.progress(int(doneN.Add(1)), len(ips))
@@ -102,6 +104,7 @@ func (a *ASNResolver) LookupMany(ctx context.Context, ips []string) map[string]*
 		}(ip)
 	}
 	wg.Wait()
+	cr.raise()
 	return out
 }
 

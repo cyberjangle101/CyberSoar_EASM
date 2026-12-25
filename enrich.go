@@ -47,7 +47,7 @@ type DomainInfo struct {
 }
 
 // intelURLs holds the base URLs of the exposure-intelligence services (overridable in tests).
-type intelURLs struct{ internetdb, shodan, censys, virustotal, rdap, hibp, github, reverseip, isc, epss, npm, pypi string }
+type intelURLs struct{ internetdb, shodan, censys, virustotal, rdap, hibp, github, reverseip, isc, epss, npm, pypi, hudsonrock string }
 
 // Enricher queries optional exposure-intelligence services. It never touches your
 // own infrastructure; it asks third parties what they already know about an IP.
@@ -71,6 +71,7 @@ func NewEnricher(cfg IntelCfg, log *slog.Logger, ua string) *Enricher {
 		hc: &http.Client{Timeout: 30 * time.Second},
 		urls: intelURLs{
 			internetdb: "https://internetdb.shodan.io/",
+			hudsonrock: "https://cavalier.hudsonrock.com/api/json/v2/osint-tools/",
 			shodan:     "https://api.shodan.io/",
 			censys:     "https://api.platform.censys.io/v3/global/asset/host/",
 			virustotal: "https://www.virustotal.com/api/v3/",
@@ -371,18 +372,19 @@ func (e *Enricher) runSource(ctx context.Context, src string, ips []string, work
 	fn func(context.Context, string) (*IPIntel, error), put func(*IPIntel, bool)) {
 	jobs := make(chan string)
 	var wg sync.WaitGroup
+	var cr crashes
 	var stopMu sync.Mutex
 	stopped := false
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for ip := range jobs {
+			one := func(ip string) {
 				stopMu.Lock()
 				s := stopped
 				stopMu.Unlock()
 				if s || ctx.Err() != nil {
-					continue
+					return
 				}
 				t0 := time.Now()
 				in, err := fn(ctx, ip)
@@ -395,11 +397,14 @@ func (e *Enricher) runSource(ctx context.Context, src string, ips []string, work
 						stopped = true // bad key / rate limit: stop hammering for the rest of this scan
 						stopMu.Unlock()
 					}
-					continue
+					return
 				}
 				in.Fetched, in.Fresh = nowUTC(), true
 				put(in, true)
 				time.Sleep(gap)
+			}
+			for ip := range jobs {
+				cr.do(func() { one(ip) })
 			}
 		}()
 	}
@@ -413,6 +418,7 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+	cr.raise()
 }
 
 // ---- subdomain sources that need a key ----

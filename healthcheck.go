@@ -35,7 +35,15 @@ func (e *Engine) RunHealthChecks(ctx context.Context) {
 			cctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			t0 := time.Now()
-			err := fn(cctx)
+			err := func() (err error) {
+				defer func() {
+					if r := recover(); r != nil { // a check must never end the agent (crashes.go)
+						e.log.Error("panic in a health check (daemon continues)", "connector", id, "panic", fmt.Sprint(r))
+						err = errors.New("internal error during the check")
+					}
+				}()
+				return fn(cctx)
+			}()
 			if id != "" { // probes that record themselves pass ""
 				e.health.Record(id, "check", err == nil, time.Since(t0), err)
 			}
@@ -64,6 +72,9 @@ func (e *Engine) RunHealthChecks(ctx context.Context) {
 		{"wayback", "web.archive.org", st.WaybackEnabled}, {"thc", "ip.thc.org", st.THCEnabled}, {"archive-exposure", "web.archive.org", st.ArchiveExposureEnabled},
 		{feedKEV, "www.cisa.gov", st.KEVEnabled}, {feedTor, "check.torproject.org", st.TorExitEnabled},
 		{feedTakeover, "raw.githubusercontent.com", st.TakeoverFeedEnabled},
+		{feedFeodo, "feodotracker.abuse.ch", st.FeodoEnabled}, {feedDROP, "www.spamhaus.org", st.DROPEnabled},
+		{feedIPsum, "raw.githubusercontent.com", st.IPsumEnabled}, {feedPhish, "raw.githubusercontent.com", st.OpenPhishEnabled},
+		{feedRansom, "www.ransomlook.io", st.RansomwareEnabled}, {"hudsonrock", "cavalier.hudsonrock.com", st.HudsonRockEnabled},
 		{feedAWS, "ip-ranges.amazonaws.com", st.CloudRangesEnabled}, {feedGCP, "www.gstatic.com", st.CloudRangesEnabled},
 		{feedCloudflare, "api.cloudflare.com", st.CloudRangesEnabled}, {feedFastly, "api.fastly.com", st.CloudRangesEnabled},
 		{feedOracle, "docs.oracle.com", st.CloudRangesEnabled}, {feedGitHub, "api.github.com", st.CloudRangesEnabled},

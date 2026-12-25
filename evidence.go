@@ -46,7 +46,9 @@ func findingAddress(f *Finding) (ip string, port int) {
 	}
 	parts := strings.Split(f.Key, ":")
 	switch parts[0] {
-	case "vuln", "flag", "eol":
+	case "threat":
+		ip = strings.Join(parts[min(2, len(parts)):], ":")
+	case "vuln", "flag", "eol", "tor":
 		ip = strings.Join(parts[1:], ":")
 	case "priv", "asn":
 		if len(parts) >= 3 {
@@ -118,6 +120,21 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 		case f.Kind == "repo-exposure":
 			l = append(l, EvidenceLink{"GitHub code search", "https://github.com/search?type=code&q=" + url.QueryEscape(`"`+d+`"`), "every public file that mentions the domain"})
 		}
+	}
+	switch f.Kind {
+	case "listed-malicious":
+		switch e := url.QueryEscape(ip); {
+		case ip != "" && strings.HasPrefix(f.Key, "threat:feodo:"):
+			l = append(l, EvidenceLink{"Feodo Tracker", "https://feodotracker.abuse.ch/browse/host/" + url.PathEscape(ip) + "/", "the control server's record: malware, dates and status"})
+		case ip != "" && strings.HasPrefix(f.Key, "threat:drop:"):
+			l = append(l, EvidenceLink{"Spamhaus reputation checker", "https://check.spamhaus.org/results/?query=" + e, "why the address is listed, and how to have it removed"})
+		case ip == "":
+			l = append(l, EvidenceLink{"urlscan.io", "https://urlscan.io/search/#domain:" + url.QueryEscape(f.Host), "what the site has shown when others scanned it"})
+		}
+	case "ransomware-claim":
+		l = append(l, EvidenceLink{"RansomLook", "https://www.ransomlook.io/recent", "recent posts on ransomware leak sites, without visiting those sites"})
+	case "infostealer-exposure":
+		l = append(l, EvidenceLink{"Hudson Rock", "https://www.hudsonrock.com/threat-intelligence-cybercrime-tools", "look the domain up yourself, and ask for the affected accounts"})
 	}
 	if f.Kind == "leaked-credentials" {
 		l = append(l, EvidenceLink{"Have I Been Pwned", "https://haveibeenpwned.com/DomainSearch", "domain search (needs a verified domain)"})

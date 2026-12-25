@@ -94,6 +94,12 @@ func TestLab(t *testing.T) {
 	h.src.addTHC("files.initech.test", "unrelated.example.test")
 	h.src.addArchived("https://www.initech.test/.env", "https://www.initech.test/backup/db.sql.gz", "https://www.initech.test/about.html")
 
+	// Threat lists, switched on in Settings by uat\sources.ps1: files.initech.test points at a listed
+	// botnet server, and the ransomware list has a claim about "Initech Corp.".
+	fs := newFeedServer(t)
+	fs.body[feedFeodo] = []byte(`[{"ip_address":"203.0.113.51","port":443,"status":"online","last_online":"2026-12-24","malware":"Emotet"}]`)
+	h.eng.feeds.urls = fs.urls()
+
 	// "Confirm via active scan" reaches the lab's made-up internet hosts through local
 	// listeners: vpn's SMB port answers (no banner, like real SMB), its RDP port is
 	// closed, and dev's SSH port sends a banner. Nothing outside this machine is contacted.

@@ -67,6 +67,7 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `www.virustotal.com` | Subdomains | Off; needs a key | `virustotal_enabled` + key |
 | `api.github.com` | Code search for your domain | Off; needs a token | `github_enabled` + token (Threat intelligence) |
 | `haveibeenpwned.com` | Breached accounts at your domain | Off; needs a paid key | `hibp_enabled` + key (Threat intelligence) |
+| `cavalier.hudsonrock.com` | Whether logins for your domain were stolen by malware (the domain name is sent) | Off | `hudsonrock_enabled` (Threat intelligence) |
 | `registry.npmjs.org`, `pypi.org` | Dependency confusion: does each package name exist | Off; also needs active checks | `dependency_confusion` (Threat intelligence) |
 
 **Downloaded feeds.** Nothing about your domains is sent; each file is fetched at most once per refresh period, at the start of a scan.
@@ -76,12 +77,17 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `www.cisa.gov` | Known Exploited Vulnerabilities | Daily | `kev_enabled` |
 | `check.torproject.org` | Tor exit nodes | Every 6 hours | `tor_exit_enabled` |
 | `raw.githubusercontent.com` | can-i-take-over-xyz takeover fingerprints | Weekly | `takeover_feed_enabled` |
+| `feodotracker.abuse.ch` | Feodo Tracker: botnet control servers | Every 6 hours | `feodo_enabled` |
+| `www.spamhaus.org` | Spamhaus DROP: criminal networks | Daily | `drop_enabled` |
+| `raw.githubusercontent.com` | IPsum: addresses on several blacklists | Daily | `ipsum_enabled` |
+| `www.ransomlook.io` | RansomLook: ransomware leak-site posts of the last 90 days | Every 12 hours | `ransomware_enabled` |
+| `raw.githubusercontent.com` | OpenPhish community feed: phishing pages | Every 12 hours | `openphish_enabled` (off by default) |
 | `ip-ranges.amazonaws.com`, `www.gstatic.com` | AWS and Google Cloud IP ranges | Daily | `cloud_ranges_enabled` |
 | `api.cloudflare.com`, `api.fastly.com`, `docs.oracle.com`, `api.github.com` | Cloudflare, Fastly, Oracle Cloud and GitHub IP ranges | Weekly | `cloud_ranges_enabled` |
 
-All of these are on by default.
+All of these are on by default, except OpenPhish.
 
-**Links people click.** Finding and asset pages show evidence links to `www.shodan.io`, `search.censys.io`, `www.virustotal.com`, `nvd.nist.gov`, `crt.sh`, `www.ssllabs.com`, `rdap.org`, `urlscan.io`, `dns.google`, `mxtoolbox.com`, `securityheaders.com`, `github.com`, `haveibeenpwned.com`, `www.npmjs.com` and `pypi.org`. The agent never fetches these itself; the browser of whoever clicks does.
+**Links people click.** Finding and asset pages show evidence links to `www.shodan.io`, `search.censys.io`, `www.virustotal.com`, `nvd.nist.gov`, `crt.sh`, `www.ssllabs.com`, `rdap.org`, `urlscan.io`, `dns.google`, `mxtoolbox.com`, `securityheaders.com`, `github.com`, `haveibeenpwned.com`, `www.npmjs.com`, `pypi.org`, `www.abuseipdb.com`, `www.cisa.gov`, `feodotracker.abuse.ch`, `check.spamhaus.org`, `www.ransomlook.io` and `www.hudsonrock.com`. The agent never fetches these itself; the browser of whoever clicks does.
 
 ## Active checks of your hosts
 

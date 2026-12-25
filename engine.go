@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- schedule jitter only, not security-sensitive
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -331,7 +332,11 @@ func (e *Engine) scan(ctx context.Context, t *Target) {
 		defer func() {
 			if r := recover(); r != nil {
 				scanErr = fmt.Errorf("internal error: %v", r)
-				e.log.Error("panic during scan (daemon continues)", "domain", t.Domain, "panic", fmt.Sprint(r))
+				stack := string(debug.Stack())
+				if p, ok := r.(workerPanic); ok {
+					stack = p.Stack // where the worker crashed, not where the scan waited for it
+				}
+				e.log.Error("panic during scan (daemon continues)", "domain", t.Domain, "panic", fmt.Sprint(r), "stack", stack)
 			}
 		}()
 		scanErr = sc.scanTarget(tctx, t)

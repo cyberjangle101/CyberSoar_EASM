@@ -319,13 +319,6 @@ func (s *Store) EventsAfter(cursor int64, limit int) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// MaxEventID is the newest event id.
-func (s *Store) MaxEventID() int64 {
-	var n int64
-	_ = s.db.QueryRow(`SELECT COALESCE(MAX(id),0) FROM events`).Scan(&n)
-	return n
-}
-
 func (s *Store) ticketFor(ch int64, key string) (string, bool) {
 	var t string
 	if err := s.db.QueryRow(`SELECT ticket FROM channel_tickets WHERE channel_id=? AND dedupe=?`, ch, key).Scan(&t); err != nil {

@@ -187,6 +187,14 @@ type IntelCfg struct {
 	Cloud      bool // cloud and CDN providers' published IP ranges
 	Takeover   bool // can-i-take-over-xyz subdomain-takeover fingerprints
 
+	// Threat lists (threat.go), downloaded and matched on this machine.
+	Feodo      bool // Feodo Tracker: botnet command-and-control servers
+	DROP       bool // Spamhaus DROP: criminal networks
+	IPsum      bool // IPsum: addresses on several public blacklists
+	OpenPhish  bool // OpenPhish community feed (non-commercial terms)
+	Ransomware bool // RansomLook: ransomware leak-site posts
+	HudsonRock bool // infostealer infections per domain (receives the domain name)
+
 	Shodan struct {
 		Enabled      bool
 		Key          string

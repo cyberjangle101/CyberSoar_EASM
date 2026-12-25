@@ -65,6 +65,24 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "The public web archive kept copies of files from your hosts that often hold secrets or personal data: configuration and .env files, database dumps, backups, logs, admin pages, spreadsheets or documents. Anyone can download the archived copy, even after the file was removed from your site, and attackers search the archive for exactly these.",
 		Solution: "Open each archived copy and see what it held. If it contains passwords, keys or tokens, change them. If it is still on your site, remove it or protect it. To have copies taken out of the archive, ask the Internet Archive (info@archive.org) as the site owner. Accept the risk for files that are meant to be public, such as published reports.",
 	},
+	"listed-malicious": {
+		Title:    "Your name or address is on a list of criminal infrastructure",
+		Source:   "Threat lists downloaded and matched on this machine: Feodo Tracker (botnet control servers), Spamhaus DROP (criminal networks) and OpenPhish (phishing pages)",
+		Risk:     "These lists hold confirmed abuse. Either a server of yours was broken into and is used to control malware or host phishing, or one of your names points at an address that criminals now use. Visitors may be attacked under your name, and other organisations block listed addresses.",
+		Solution: "Find out who runs the address. If it is your server, treat it as compromised: isolate it, keep its disk and logs, and rebuild it. If it is not, remove the DNS record that points there. For a phishing page, take it down and look for how it was put there. Then ask the list to remove the entry.",
+	},
+	"ransomware-claim": {
+		Title:    "A ransomware group claims to have attacked you",
+		Source:   "RansomLook (posts on ransomware leak sites), downloaded and matched on this machine",
+		Risk:     "Ransomware groups list organisations they say they stole data from, usually days before publishing it. A real claim means someone had access to your network, and that customers, regulators and journalists may contact you soon.",
+		Solution: "First check that the post is about your organisation and not one with a similar name. If it may be real, start your incident response: look for signs of intrusion and large outgoing transfers, preserve logs, and involve your legal, data-protection and insurance contacts. Do not contact the group or download the data yourself. If it is not about you, accept the risk with a note.",
+	},
+	"infostealer-exposure": {
+		Title:    "Logins for your domain were stolen by malware",
+		Source:   "Hudson Rock (free infostealer lookup)",
+		Risk:     "Password-stealing malware on someone's computer copied saved passwords and session cookies, including logins for your domain. Criminals trade these, and a stolen session cookie can get past two-factor sign-in. Many ransomware attacks start this way.",
+		Solution: "For staff logins: reset the passwords and end every open session of the people affected, check the sign-in logs of the listed sites, and have the infected computer cleaned, including private ones used for work. Require phishing-resistant two-factor sign-in. For customers' logins: consider forced resets. Hudson Rock can name the accounts once you have shown that you own the domain.",
+	},
 	"repo-exposure": {
 		Title:    "Public code mentions your domain next to secret-like words",
 		Source:   "GitHub code search",
@@ -533,9 +551,9 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"ip-flagged": {
 		Title:  "Address flagged as compromised or malicious",
-		Source: "Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days",
+		Source: "Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days; and IPsum, which lists addresses on three or more public blacklists",
 		Risk: "Shodan tags this IP as compromised, running malware or carrying a known backdoor, or SANS ISC has recently seen it attacking " +
-			"other systems. It may be hosting attacker tooling or be part of a botnet. SANS ISC alone shows attacking traffic, not how it started, so it is rated Medium.",
+			"other systems, or several public blacklists name it. It may be hosting attacker tooling or be part of a botnet. SANS ISC and blacklists show unwanted traffic, not how it started, so on their own they are rated Medium.",
 		Solution: "Check what this address sends out and whether it is still yours (cloud addresses change hands). Treat the host as potentially compromised: isolate it, investigate, and rebuild from a known-good image if confirmed.",
 	},
 	"eol-software": {

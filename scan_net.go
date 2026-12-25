@@ -237,6 +237,7 @@ func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*
 		// timeout: ask them in parallel, within the active checks' concurrency.
 		var mu sync.Mutex
 		var wg sync.WaitGroup
+		var cr crashes
 		sem := make(chan struct{}, max(1, cfg.Concurrency))
 		n := 0
 		for _, ip := range ips {
@@ -249,6 +250,7 @@ func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*
 			go func(ip string) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer cr.catch()
 				comm, descr, err := pr.snmpDefault(ctx, ip)
 				if err != nil {
 					return
@@ -267,6 +269,7 @@ func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*
 			}(ip)
 		}
 		wg.Wait()
+		cr.raise()
 	}
 }
 

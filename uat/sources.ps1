@@ -60,8 +60,9 @@ $st = (Invoke-Page $a $B '/settings').b
 Check 'NS-1.1' 'Settings shows ip.thc.org, brand watch, newly registered feed and archived files' (($st -match 'name="thc_enabled"') -and ($st -match 'name="lookalike_brand_ct"') -and ($st -match 'name="lookalike_brand_words"') -and ($st -match 'name="nrd_feed_url"') -and ($st -match 'name="nrd_feed_key"') -and ($st -match 'name="archive_exposure_enabled"'))
 Check 'NS-1.2' 'brand watch ticked by default, archived files off by default' (($st -match '<input[^>]*name="lookalike_brand_ct"[^>]*checked') -and ($st -notmatch '<input[^>]*name="archive_exposure_enabled"[^>]*checked'))
 Check 'NS-1.3' 'every new setting has a visible label' ((([regex]::Matches($st, '<label[^>]*>(?:(?!</label>).)*name="(thc_enabled|lookalike_brand_ct|archive_exposure_enabled)"', 'Singleline')).Count -eq 3) -or ($st -match 'for="thc_enabled"'))
+Check 'NS-1.11' 'stolen-login lookups and the non-commercial phishing list are off by default' (($st -match 'name="hudsonrock_enabled"') -and ($st -match 'name="openphish_enabled"') -and ($st -notmatch '<input[^>]*name="(hudsonrock|openphish)_enabled"[^>]*checked'))
 $form = Get-SettingsForm $a
-$saved = Save-SettingsForm $a $form @{ lookalike_brand_words = 'initrode' } @('thc_enabled', 'lookalike_enabled', 'lookalike_brand_ct', 'archive_exposure_enabled')
+$saved = Save-SettingsForm $a $form @{ lookalike_brand_words = 'initrode' } @('thc_enabled', 'lookalike_enabled', 'lookalike_brand_ct', 'archive_exposure_enabled', 'feodo_enabled', 'drop_enabled', 'ransomware_enabled')
 $st2 = (Invoke-Page $a $B '/settings').b
 Check 'NS-1.4' 'saving ticks ip.thc.org, look-alikes, brand watch and archived files' (($st2 -match '<input[^>]*name="thc_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="lookalike_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="archive_exposure_enabled"[^>]*checked')) (Flash $saved)
 Check 'NS-1.5' 'brand words saved' ($st2 -match 'initrode')
@@ -114,6 +115,15 @@ $sr = Invoke-WebRequest -UseBasicParsing -WebSession $a "$B/report/findings.sari
 $sar = [Text.Encoding]::UTF8.GetString($sr.RawContentStream.ToArray()) # application/sarif+json arrives as bytes
 Check 'NS-4.5' 'SARIF export includes the new finding types' (($sar -match '"ruleId":"archived-exposure"') -and ($sar -match '"ruleId":"lookalike-domain"'))
 
+# --- NS-7: threat intelligence page, lookup and API
+Check 'NS-7.1' 'a name pointing at a listed botnet server is reported' ($f -match 'files\.initech\.test \(203\.0\.113\.51\) is listed by Feodo Tracker')
+Check 'NS-7.2' 'a ransomware claim about Initech is reported as a name-only match' (($f -match 'listed (&#34;|&quot;)Initech Corp\.') -and ($f -match 'matches by name only'))
+$tp = Invoke-Page $a $B '/threats'
+Check 'NS-7.3' 'the Threat intelligence page shows both, the claims and the lists' (($tp.c -eq 200) -and ($tp.b -match 'criminal infrastructure') -and ($tp.b -match 'Initech Corp\.') -and ($tp.b -match 'CC BY 4\.0') -and ($tp.b -match 'In use'))
+$lu = (Invoke-Page $vw $B '/threats?q=203%5B.%5D0%5B.%5D113%5B.%5D51').b
+Check 'NS-7.4' 'a viewer can look up a defanged address and sees whose it is' (($lu -match '>LISTED<') -and ($lu -match 'Emotet') -and ($lu -match 'files\.initech\.test'))
+Check 'NS-7.5' 'an address on no list is not called safe' (((Invoke-Page $a $B '/threats?q=192.0.2.1').b) -match 'does not prove it is harmless')
+
 # --- NS-5: REST API and MCP (what an AI assistant sees)
 $acct = Invoke-Page $a $B '/account'
 $null = Invoke-Page $a $B '/account/tokens' @{ csrf = (Get-Csrf $acct.b); name = 'uat-viewer-token'; role = 'viewer' }
@@ -126,6 +136,8 @@ $types = @($fj.findings | ForEach-Object { $_.type }) + @($fj | Where-Object { $
 Check 'NS-5.2' 'API findings include archived-exposure and lookalike-domain' (($types -contains 'archived-exposure') -and ($types -contains 'lookalike-domain')) (($types | Sort-Object -Unique) -join ',')
 $aj = (Invoke-WebRequest -UseBasicParsing -Uri "$B/api/v1/assets?target=initech.test" -Headers $hdr).Content
 Check 'NS-5.3' 'API assets include files.initech.test' ($aj -match 'files\.initech\.test')
+$tl = Invoke-RestMethod -Uri "$B/api/v1/threats/lookup?indicator=203.0.113.51" -Headers $hdr
+Check 'NS-7.6' 'the API lookup says the address is listed' (($tl.listed -eq $true) -and ($tl.type -eq 'ip') -and (@($tl.findings).Count -ge 1))
 $mh = @{ Authorization = "Bearer $tok"; Accept = 'application/json, text/event-stream' }
 $init = Invoke-RestMethod -Uri "$B/mcp" -Method Post -Headers $mh -ContentType 'application/json' -Body '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"uat","version":"1"}}}'
 Check 'NS-5.4' 'MCP initialize answers' ([bool]$init.result.serverInfo.name)
