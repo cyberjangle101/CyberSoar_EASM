@@ -16,7 +16,7 @@ card card-findings docs/demo/card.html k=Findings&t=Every+finding+explains+the+r
 card card-evidence docs/demo/card.html k=Evidence&t=Proof+you+can+check+yourself&s=Each+finding+shows+where+it+came+from,+when+it+was+seen,+and+how+to+confirm+it.
 card card-domain docs/demo/card.html k=Domains&t=One+page+per+domain&s=Scan+controls,+settings,+hosts,+certificates+and+every+change+since+the+baseline.
 card card-report docs/demo/card.html k=Reporting&t=Reports+people+will+actually+read&s=A+posture+score,+charts+and+exports:+PDF,+CSV,+JSON,+SARIF+and+STIX.
-card card-outro docs/demo/card.html k=Free+and+open+source&t=Know+your+attack+surface+before+someone+else+does&s=Windows,+Linux,+Docker+and+Kubernetes.+Signed+releases.&u=github.com/cyberjangle101/cybersour-attack-surface-scanner
+card card-outro docs/demo/card.html k=Free+and+open+source&t=Know+your+attack+surface+before+someone+else+does&s=Windows,+Linux,+Docker+and+Kubernetes.+Signed+releases.&u=github.com/cyberjangle101/CyberSoar_EASM
 
 # Video: pages, scrolled as they would be read
 clip v-dashboard / light 16 300

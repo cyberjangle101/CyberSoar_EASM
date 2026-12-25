@@ -331,6 +331,8 @@ var migrateStmts = []string{
 	`ALTER TABLE users ADD COLUMN last_login TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0`,
 	// corroboration of third-party findings (trust.go)
+	`ALTER TABLE findings ADD COLUMN assignee TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE findings ADD COLUMN due TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE findings ADD COLUMN trust TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE findings ADD COLUMN trust_sources TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE findings ADD COLUMN trust_src TEXT NOT NULL DEFAULT ''`,
@@ -841,6 +843,10 @@ func (s *Store) DeleteUser(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id=?`, id); err != nil {
 		return err
 	}
+	// A later account with the same name must not inherit this one's work.
+	if _, err := tx.Exec(`UPDATE findings SET assignee='' WHERE assignee=? COLLATE NOCASE`, username); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -1081,6 +1087,8 @@ type Finding struct {
 	VerifyState, VerifyBanner, VerifyAt, VerifyBy string
 	// Corroboration (trust.go): level, the independent sources behind it, and an analyst's confirmation.
 	Trust, TrustSources, ConfirmBy, ConfirmAt, ConfirmNote string
+	// Who is fixing it and by when (YYYY-MM-DD); both optional.
+	Assignee, Due string
 }
 
 // ListFindings returns findings for a root ("" = all) filtered by status ("" = all), worst first.
@@ -1095,7 +1103,7 @@ func (s *Store) ListFindings(root, status string) ([]Finding, error) {
 		where = append(where, "status=?")
 		args = append(args, status)
 	}
-	rows, err := s.reader().Query(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE `+strings.Join(where, " AND "), args...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
+	rows, err := s.reader().Query(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note,assignee,due FROM findings WHERE `+strings.Join(where, " AND "), args...) //nolint:gosec // G202: SQL text is built only from fixed fragments; every value is a bound parameter
 	if err != nil {
 		return nil, err
 	}
@@ -1106,7 +1114,7 @@ func (s *Store) ListFindings(root, status string) ([]Finding, error) {
 		if err := rows.Scan(&f.ID, &f.Key, &f.Root, &f.Kind, &f.Severity, &f.Host, &f.Detail, &f.Status, &f.FirstSeen, &f.LastSeen, &f.Source,
 			&f.AckReason, &f.AckBy, &f.AckAt, &f.AckUntil, &f.ScanSev, &f.SevOverride, &f.SevReason, &f.SevBy,
 			&f.VerifyState, &f.VerifyBanner, &f.VerifyAt, &f.VerifyBy,
-			&f.Trust, &f.TrustSources, &f.ConfirmBy, &f.ConfirmAt, &f.ConfirmNote); err != nil {
+			&f.Trust, &f.TrustSources, &f.ConfirmBy, &f.ConfirmAt, &f.ConfirmNote, &f.Assignee, &f.Due); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -1136,11 +1144,11 @@ func (s *Store) SetFindingVerification(id int64, state, banner, by string) error
 // GetFinding returns one finding by id.
 func (s *Store) GetFinding(id int64) (*Finding, error) {
 	var f Finding
-	err := s.reader().QueryRow(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note FROM findings WHERE id=?`, id).
+	err := s.reader().QueryRow(`SELECT id,key,root,kind,severity,host,detail,status,first_seen,last_seen,source,ack_reason,ack_by,ack_at,ack_until,scan_sev,sev_override,sev_reason,sev_by,verify_state,verify_banner,verify_at,verify_by,trust,trust_sources,confirm_by,confirm_at,confirm_note,assignee,due FROM findings WHERE id=?`, id).
 		Scan(&f.ID, &f.Key, &f.Root, &f.Kind, &f.Severity, &f.Host, &f.Detail, &f.Status, &f.FirstSeen, &f.LastSeen, &f.Source,
 			&f.AckReason, &f.AckBy, &f.AckAt, &f.AckUntil, &f.ScanSev, &f.SevOverride, &f.SevReason, &f.SevBy,
 			&f.VerifyState, &f.VerifyBanner, &f.VerifyAt, &f.VerifyBy,
-			&f.Trust, &f.TrustSources, &f.ConfirmBy, &f.ConfirmAt, &f.ConfirmNote)
+			&f.Trust, &f.TrustSources, &f.ConfirmBy, &f.ConfirmAt, &f.ConfirmNote, &f.Assignee, &f.Due)
 	if err != nil {
 		return nil, err
 	}
@@ -1501,7 +1509,7 @@ func (t *Tx) UpsertFinding(root, key, kind, severity, host, detail, source, now 
 	src := mergeSources(have, source)
 	if status == "resolved" {
 		_, err = t.tx.Exec(`UPDATE findings SET status='open', scan_sev=?, severity=CASE WHEN sev_override<>'' THEN sev_override ELSE ? END, host=?, detail=?, last_seen=?, source=?,
-			ack_reason='', ack_by='', ack_at='', ack_until='' WHERE key=?`, severity, severity, host, detail, now, source, key)
+			ack_reason='', ack_by='', ack_at='', ack_until='', due='' WHERE key=?`, severity, severity, host, detail, now, source, key)
 		return true, err
 	}
 	_, err = t.tx.Exec(`UPDATE findings SET scan_sev=?, severity=CASE WHEN sev_override<>'' THEN sev_override ELSE ? END, detail=?, last_seen=?, source=? WHERE key=?`, severity, severity, detail, now, src, key)

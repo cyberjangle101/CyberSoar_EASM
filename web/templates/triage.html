@@ -24,6 +24,13 @@
       <button class="btn small" type="submit">Accept</button></form>
   </details>
 {{end}}
+{{if or .Assignee .Due}}<div class="small muted">{{if .Assignee}}Assigned to {{.Assignee}}{{else}}Not assigned{{end}}{{if .Due}}, due {{.Due}}{{end}}{{if .Overdue}} <span class="badge sev-high">Overdue</span>{{end}}</div>{{end}}
+{{if ne .Status "resolved"}}<details class="triage"><summary class="btn small">Assign</summary>
+  <form method="post" action="/findings/{{.ID}}/assign" class="stack"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="{{$.Next}}"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+    <label>Who <select name="assignee"><option value="">Nobody</option>{{$who := .Assignee}}{{range $.Users}}<option {{if eq . $who}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Due <input type="date" name="due" value="{{.Due}}"></label>
+    <button class="btn small" type="submit">Save</button></form>
+</details>{{end}}
 <details class="triage"><summary class="btn small">Severity{{if .SevOverride}} (changed){{end}}</summary>
   <form method="post" action="/findings/{{.ID}}/severity" class="stack"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="{{$.Next}}"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <label>Set to <select name="severity"><option value="scanner">Scanner default ({{.ScanSev}})</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select></label>

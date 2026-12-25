@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// The integration API: read-only JSON for scripts and SIEM/ticketing tools, plus STIX 2.1 and SARIF 2.1
+// The integration API: JSON for scripts and SIEM/ticketing tools (changes are in api_write.go), plus STIX 2.1 and SARIF 2.1
 // exports. It is authenticated only by bearer tokens (never by the browser session cookie), so it cannot
 // be driven by a malicious web page, and a token can never do more than the account that owns it.
 
@@ -57,6 +57,10 @@ type apiFinding struct {
 	Trust        string `json:"trust,omitempty"`         // trusted | unconfirmed | disputed; empty for first-hand findings
 	TrustSources string `json:"trust_sources,omitempty"` // the independent sources that agree
 	ConfirmedBy  string `json:"confirmed_by,omitempty"`  // analyst who confirmed it by hand
+
+	Assignee string `json:"assignee,omitempty"`
+	Due      string `json:"due,omitempty"` // YYYY-MM-DD
+	Overdue  bool   `json:"overdue"`
 }
 
 func apiFindings(in []Finding) []apiFinding {
@@ -65,7 +69,8 @@ func apiFindings(in []Finding) []apiFinding {
 		i := describeFinding(f)
 		a := apiFinding{ID: f.ID, Severity: f.Severity, Type: f.Kind, Title: i.Title, Target: f.Root, Host: f.Host, Detail: f.Detail,
 			Source: i.Source, Risk: i.Risk, Solution: i.Solution, Status: f.Status, FirstSeen: f.FirstSeen, LastSeen: f.LastSeen, Key: f.Key,
-			SeverityIsSet: f.SevOverride != "", Trust: f.Trust, TrustSources: f.TrustSources, ConfirmedBy: f.ConfirmBy}
+			SeverityIsSet: f.SevOverride != "", Trust: f.Trust, TrustSources: f.TrustSources, ConfirmedBy: f.ConfirmBy,
+			Assignee: f.Assignee, Due: f.Due, Overdue: f.Overdue()}
 		if f.SevOverride != "" {
 			a.ScanSeverity, a.SeverityNote, a.SeverityBy = f.ScanSev, f.SevReason, f.SevBy
 		}

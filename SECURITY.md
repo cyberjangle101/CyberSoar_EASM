@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release (see the [Releases page](https://github.com/cyberjangle101/cybersour-attack-surface-scanner/releases)) receives security fixes. Fixes ship as a new release, which installed agents offer to install from *System health → Updates*; container deployments update by deploying the new image tag.
+Only the latest release (see the [Releases page](https://github.com/cyberjangle101/CyberSoar_EASM/releases)) receives security fixes. Fixes ship as a new release, which installed agents offer to install from *System health → Updates*; container deployments update by deploying the new image tag.
 
 ## Reporting a Vulnerability
 

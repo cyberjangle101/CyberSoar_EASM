@@ -57,7 +57,7 @@ AVI uploads. It is about 110 MB, so it is not committed. The GIF (about 5 MB) is
 > Every finding comes with its evidence, the risk and the fix. The tour uses a made-up company from
 > the project's test lab.
 >
-> Download: https://github.com/cyberjangle101/cybersour-attack-surface-scanner
+> Download: https://github.com/cyberjangle101/CyberSoar_EASM
 
 **Tags:** attack surface management, EASM, external attack surface, subdomain takeover, security
 monitoring, open source security, shadow IT, vulnerability management, blue team

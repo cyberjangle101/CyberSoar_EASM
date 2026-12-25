@@ -4,6 +4,15 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
+**v1.9.25 (confirm before scanning, findings with an owner and a due date, a fuller API):**
+
+* **Adding a domain asks for confirmation.** Each time you add a domain, a box asks *Do you confirm that you have authorisation to carry out this scan?* Nothing is added until you do, and the audit log records it. The same goes for a suggested domain.
+* **Findings can be assigned.** Give a finding to a person, with an optional due date, and filter the list by *To me*, *To nobody* or *Overdue*. The evidence page, the API and the JSON exports show it too.
+* **The API can make changes.** Administrator tokens can add and delete domains; analyst tokens can assign, accept and reopen findings. Everything is described in [docs/API.md](docs/API.md).
+* **Data source terms and licences.** [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md) lists the sources known to limit commercial use, and `easm-agent -licenses` prints the licences of the components inside the program.
+* **Corrected text.** The page footer no longer says the agent is passive only, which was wrong with active checks on, and the README no longer says a restart signs everyone out.
+* **New repository name.** Updates and links use `CyberSoar_EASM`.
+
 **v1.9.24 (the local AI model now works with nothing to install):**
 
 * **The local AI model is set up by the agent alone.** Choosing *Run a small model locally* in Settings is now enough: the agent downloads the model runtime from its own signed release (verified against the signed checksums, like its own updates) and a pinned small language model, starts them on this computer and reuses them. No Ollama, no separate installer, no model to fetch by hand. The model is only downloaded when the mode is chosen, and the assistant stays strictly read-only.

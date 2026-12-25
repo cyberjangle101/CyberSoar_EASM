@@ -211,6 +211,9 @@ func (s *Server) suggestionAccept(w http.ResponseWriter, r *http.Request, sess *
 	}
 	dom := r.PostFormValue("domain")
 	nt, err := TargetFromForm(dom, "", "", "", "", "Suggested from "+t.Domain)
+	if err == nil && r.PostFormValue("authorised") != "1" {
+		err = errNotAuthorised
+	}
 	if err == nil {
 		if _, err = s.store.AddTarget(nt); err == nil {
 			err = s.store.SetSuggestion(t.Domain, dom, "added")
@@ -219,7 +222,7 @@ func (s *Server) suggestionAccept(w http.ResponseWriter, r *http.Request, sess *
 	if err != nil {
 		s.flash(sess, "bad", err.Error())
 	} else {
-		s.audit(sess, r, "target.add", nt.Domain, "from a suggestion on "+t.Domain)
+		s.audit(sess, r, "target.add", nt.Domain, authorisedNote+", from a suggestion on "+t.Domain)
 		s.eng.Wake()
 		s.flash(sess, "good", "Now monitoring "+nt.Domain+". Its first scan sets the baseline.")
 	}

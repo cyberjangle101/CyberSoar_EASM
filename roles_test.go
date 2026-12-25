@@ -30,7 +30,7 @@ func TestRolesMatrix(t *testing.T) {
 	e.seedExample()
 	admin := e.browser()
 	admin.setup("admin", "correct horse battery")
-	admin.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	admin.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	e.scan(1)
 	analyst := e.signedIn("ana", RoleAnalyst)
 	viewer := e.signedIn("vic", RoleViewer)

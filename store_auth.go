@@ -125,6 +125,34 @@ func (s *Store) ReopenFinding(id int64) error {
 	return affected(res, err)
 }
 
+// AssignFinding records who is fixing an open or accepted finding and by when (YYYY-MM-DD).
+// Both are optional; empty values clear them. The assignee must be an enabled account.
+func (s *Store) AssignFinding(id int64, assignee, due string) error {
+	assignee, due = strings.TrimSpace(assignee), strings.TrimSpace(due)
+	if due != "" {
+		if _, err := time.Parse("2006-01-02", due); err != nil {
+			return errors.New("the due date must look like 2026-12-31")
+		}
+	}
+	if assignee != "" {
+		var disabled int
+		err := s.db.QueryRow(`SELECT username, disabled FROM users WHERE username=? COLLATE NOCASE`, assignee).Scan(&assignee, &disabled)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && disabled != 0) {
+			return errors.New("the assignee must be an account that can sign in")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	res, err := s.db.Exec(`UPDATE findings SET assignee=?, due=? WHERE id=? AND status<>'resolved'`, assignee, due, id)
+	return affected(res, err)
+}
+
+// Overdue reports whether an open finding is past its due date.
+func (f Finding) Overdue() bool {
+	return f.Status == "open" && f.Due != "" && f.Due < time.Now().UTC().Format("2006-01-02")
+}
+
 // OverrideSeverity sets an analyst's severity for a finding in place of the scanner's. An empty
 // severity removes the override. The override survives later scans of the same finding.
 func (s *Store) OverrideSeverity(id int64, sev, by, reason string) error {

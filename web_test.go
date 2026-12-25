@@ -268,7 +268,7 @@ func TestWebTargetLifecycle(t *testing.T) {
 	}
 	// valid add with ownership rules, XSS-laden notes
 	xss := `<script>alert(1)</script>`
-	code, _, r = b.post("/targets", url.Values{"domain": {"Example.TEST"}, "asns": {"AS64500"}, "keywords": {"EXAMPLE-NET"}, "notes": {xss}})
+	code, _, r = b.post("/targets", url.Values{"domain": {"Example.TEST"}, "authorised": {"1"}, "asns": {"AS64500"}, "keywords": {"EXAMPLE-NET"}, "notes": {xss}})
 	if code != 303 || loc(r) != "/findings?target=example.test" {
 		t.Fatalf("add: %d %s", code, loc(r))
 	}
@@ -289,7 +289,7 @@ func TestWebTargetLifecycle(t *testing.T) {
 		t.Error("notes were not HTML-escaped")
 	}
 	// overlap rejected
-	b.post("/targets", url.Values{"domain": {"deep.sub.example.test"}})
+	b.post("/targets", url.Values{"domain": {"deep.sub.example.test"}, "authorised": {"1"}})
 	if _, body, _ = b.get("/"); !strings.Contains(body, "already covered") {
 		t.Error("overlapping subdomain not rejected with an explanation")
 	}
@@ -339,7 +339,7 @@ func TestWebViewerIsReadOnly(t *testing.T) {
 	e := newWebEnv(t)
 	admin := e.browser()
 	admin.setup("admin", "correct horse battery")
-	admin.post("/targets", url.Values{"domain": {"example.test"}})
+	admin.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}})
 	if code, _, _ := admin.post("/users", url.Values{"username": {"viewer1"}, "password": {"viewer password 1"}, "role": {"viewer"}}); code != 303 {
 		t.Fatalf("create viewer: %d", code)
 	}
@@ -495,7 +495,7 @@ func TestWebReportFindingsEventsAndExports(t *testing.T) {
 	e.seedExample()
 	b := e.browser()
 	b.setup("admin", "correct horse battery")
-	b.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	b.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	tg := e.scan(1)
 	if tg.LastStatus != "ok" {
 		t.Fatalf("scan: %q %q", tg.LastStatus, tg.LastError)
@@ -660,7 +660,7 @@ func TestWebFindingsShowSourceRiskAndFix(t *testing.T) {
 	e.seedExample()
 	b := e.browser()
 	b.setup("admin", "correct horse battery")
-	b.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	b.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	e.scan(1)
 	_, body, _ := b.get("/findings")
 	for _, want := range []string{"Source of evidence", "Risk", "Recommended fix", "Address outside expected ownership",
@@ -734,7 +734,7 @@ func TestWebAssetsPage(t *testing.T) {
 	e.intel.rdap["example.test"] = rdapBody(time.Now().Add(200 * 24 * time.Hour))
 	b := e.browser()
 	b.setup("admin", "correct horse battery")
-	b.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	b.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	e.scan(1)
 
 	code, body, _ := b.get("/assets")

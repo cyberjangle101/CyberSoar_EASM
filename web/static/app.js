@@ -1,7 +1,15 @@
 // Tiny progressive enhancement; the UI works without it (CSP forbids inline script).
 document.addEventListener('submit', function (e) {
   const msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
-  if (msg && !window.confirm(msg)) { e.preventDefault(); }
+  if (!msg) { return; }
+  if (!window.confirm(msg)) { e.preventDefault(); return; }
+  // data-confirm-field: the server wants to know that the question was answered with yes.
+  const name = e.target.getAttribute('data-confirm-field');
+  if (name && !e.target.elements[name]) {
+    const f = document.createElement('input');
+    f.type = 'hidden'; f.name = name; f.value = '1';
+    e.target.appendChild(f);
+  }
 });
 document.addEventListener('click', function (e) {
   if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-print')) { window.print(); }

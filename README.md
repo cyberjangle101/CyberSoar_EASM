@@ -20,7 +20,7 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 - **DNS, ownership and exposure:** resolves every name, maps addresses to their network owner (Team Cymru, RIPEstat) to spot assets outside your expected networks, and adds open ports and CVEs from Shodan InternetDB and optional keyed sources
 - **Findings with evidence:** each finding gives its source of evidence, the risk and the fix, with links to check it yourself; every rule is listed in [docs/RULES.md](docs/RULES.md)
 - **Delta-only alerting:** email, Slack, Teams, webhooks, Jira, and syslog/SIEM over TLS to a collector on your own network, only when something changes, so routine scans stay quiet
-- **Web interface:** dashboard, findings, asset inventory, reports (page, PDF, CSV, JSON, SARIF, STIX), an API, and an MCP endpoint for AI assistants ([docs/MCP.md](docs/MCP.md))
+- **Web interface:** dashboard, findings, asset inventory, reports (page, PDF, CSV, JSON, SARIF, STIX), an [API](docs/API.md), and an MCP endpoint for AI assistants ([docs/MCP.md](docs/MCP.md))
 - **Users and access:** viewer, analyst and admin roles, two-factor sign-in, Active Directory sign-in and an audit trail
 - **Optional checks, off by default:** active checks of your own hosts (TLS, headers, exposed files, screenshots), archived files that should not be public (from the Wayback Machine) and threat intelligence (look-alike domains, including new domains that contain your name, leaked accounts, public code)
 - **Encrypted local state:** an embedded SQLite database, encrypted at rest, so there is nothing else to install
@@ -46,13 +46,13 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 
 ## Quick start
 
-1. Download the program for your system from the [Releases page](https://github.com/cyberjangle101/cybersour-attack-surface-scanner/releases) (`easm-agent-windows-amd64.exe`, `easm-agent-linux-amd64` or `easm-agent-linux-arm64`). To check that a download was built by this repository's release workflow:
-   `gh attestation verify easm-agent-windows-amd64.exe --repo cyberjangle101/cybersour-attack-surface-scanner`
+1. Download the program for your system from the [Releases page](https://github.com/cyberjangle101/CyberSoar_EASM/releases) (`easm-agent-windows-amd64.exe`, `easm-agent-linux-amd64` or `easm-agent-linux-arm64`). To check that a download was built by this repository's release workflow:
+   `gh attestation verify easm-agent-windows-amd64.exe --repo cyberjangle101/CyberSoar_EASM`
    To build it yourself instead: `go build -o easm-agent .` (Windows: `go build -o easm-agent.exe .`).
 2. Run it (Windows: double-click `easm-agent.exe`) and choose a key passphrase, or on Windows press Enter to protect the key with your Windows account.
 3. The web interface opens in your browser (**https://127.0.0.1:8080**) with the one-time setup code filled in; create the first administrator account.
 4. **Settings** → configure email (SMTP) and press *Send test email*.
-5. **Dashboard** → *Add an entity to monitor*: enter `example.com`. Optionally add expected ASNs,
+5. **Dashboard** → *Add an entity to monitor*: enter `example.com` and confirm that you have authorisation to scan it. Optionally add expected ASNs,
    organisation keywords and ignore patterns. Scanning starts immediately.
 
 The first scan of a domain is a baseline: it records what exists today without alerting on it,
@@ -86,7 +86,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 | Page | Purpose |
 |---|---|
 | Dashboard | Add entities, see status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
-| Findings | Severity, finding, source of evidence, risk, recommended fix; acknowledge / reopen. Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
+| Findings | Severity, finding, source of evidence, risk, recommended fix; acknowledge / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
 | Events | The change log that drives email alerts |
 | Assistant | Ask questions about the stored data in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). Uses any OpenAI-compatible model server (a local Ollama by default; a hosted one with a key) and is strictly read-only: it can search and summarise, never start scans or change anything |
@@ -116,7 +116,7 @@ Notes:
 * Findings from these sources come from third-party scan data that may be days old, and CVEs are inferred from service banners (back-ported fixes can make some false positives). Treat them as leads to verify.
 * Addresses tagged `cdn`, and addresses outside an entity's expected ASNs, are inventoried but do **not** raise exposure findings, because they are not yours to fix.
 * Answers are cached for 24 hours and capped per scan (default 250 IPs per source) so large estates are covered over several scans. A finding is auto-resolved only when a fresh answer was obtained; an outage or stale cache never closes one.
-* Free-tier terms apply to InternetDB and the other services; check them if you use the agent commercially.
+* Free-tier terms apply to InternetDB and the other services, and several limit commercial use. What each one asks for is in [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md).
 
 ## Workstation or server
 
@@ -161,6 +161,7 @@ Also available: `-service stop`, `restart`, `status`, `uninstall`. On Linux, `-s
 | `-service-account name` | With `-service install` on Windows: the account the service runs as (default `NT SERVICE\easm-agent`; or `DOMAIN\name$` for a group managed service account, or `LocalSystem`) |
 | `-service action` | install / uninstall / start / stop / restart / status |
 | `-version` | Print version |
+| `-licenses` | Print the licences of the third-party components |
 
 ## Encryption at rest
 
@@ -193,7 +194,7 @@ By default the web interface listens on `127.0.0.1:8080` (this computer only). C
 * Passwords are bcrypt-hashed; login attempts are throttled per account and address, with back-off; CSRF tokens on all changes.
 * **Content Security Policy** on every response: everything is blocked by default (`default-src 'none'`); scripts and styles only from this site (no inline code, no `eval`); no frames, plug-ins, workers, fonts or media; forms post only to this site; pages cannot be framed or re-based; `require-trusted-types-for 'script'` blocks DOM script-injection; `upgrade-insecure-requests` over HTTPS. Violations the browser reports are logged. `Permissions-Policy`, cross-origin isolation headers and HSTS are set as well.
 * The database is encrypted at rest (see *Encryption at rest*). The data folder is created with owner-only permissions.
-* Sessions are held in memory, so everyone is signed out when the agent restarts.
+* Sessions are kept in the encrypted database, only as hashes, so a restart does not sign anyone out. Signing out or disabling an account ends its sessions at once.
 * Only scan domains you own or are authorised to assess. Passive sources are queried for the domain name; the agent
   sends DNS queries for discovered hostnames to the public resolvers.
 * Every inbound and outbound connection, with its port, host and the setting that controls it, is listed in
@@ -224,6 +225,10 @@ Issues and pull requests are welcome. Before a change can merge into `main`:
 
 Report security problems privately, as described in [SECURITY.md](SECURITY.md). How releases are built, tested and signed is in [docs/RELEASING.md](docs/RELEASING.md).
 
+## Support the project
+
+CyberSoar EASM is free and stays free. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/cybersoar101). Donations are voluntary and do not unlock anything: everyone gets every feature.
+
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The licences of the components it is built from are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and printed by `easm-agent -licenses`.

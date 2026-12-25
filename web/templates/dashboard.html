@@ -28,7 +28,7 @@
 <section class="card" id="add">
   <h2>Add an entity to monitor</h2>
   <p class="muted">Enter a root domain. The agent finds its subdomains and certificates, resolves them, checks who owns the addresses, and then watches for changes on a schedule. The first scan is silent (it just records what exists today).</p>
-  <form method="post" action="/targets" class="grid"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+  <form method="post" action="/targets" class="grid" data-confirm="Do you confirm that you have authorisation to carry out this scan?" data-confirm-field="authorised"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label class="wide">Domain <input name="domain" placeholder="example.com" value="{{index .Form "domain"}}" required autocomplete="off" spellcheck="false"><span class="hint">Names with accented or non-Latin letters (such as bücher.example) are converted to their ASCII form (xn--bcher-kva.example) automatically.</span></label>
     <details class="wide" {{if or (index .Form "asns") (index .Form "keywords") (index .Form "ignore") (index .Form "interval") (index .Form "notes")}}open{{end}}>
@@ -54,6 +54,7 @@
       <label class="check"><input type="checkbox" name="first_verify" value="1" {{if index .Form "first_verify"}}checked{{end}}>
         <span>Confirm open ports<span class="hint">After the scan, connect to each open port reported by Shodan / InternetDB / Censys and record whether it really answers (as <em>Confirm via active scan</em> does on a finding).</span></span></label>
     </fieldset>
+    <noscript><label class="check wide"><input type="checkbox" name="authorised" value="1" required> I confirm that I have authorisation to carry out this scan</label></noscript>
     <div class="wide"><button class="btn primary" type="submit">Add and start monitoring</button></div>
   </form>
 </section>
