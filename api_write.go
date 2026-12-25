@@ -138,15 +138,18 @@ func (s *Server) apiFindingTriage(w http.ResponseWriter, r *http.Request, who *a
 		apiError(w, http.StatusConflict, "the finding is "+f.Status+", so that does not apply")
 		return
 	}
-	var detail string
+	var action, detail string // action is a fixed name, so the caller's text never reaches the audit action or the log
 	switch in.Action {
 	case "accept":
+		action = "finding.accept"
 		err = s.store.AcceptRisk(id, who.User.Username, in.Reason, strings.TrimSpace(in.Until))
 		detail = "reason: " + in.Reason + "; review: " + in.Until
 	case "reopen":
+		action = "finding.reopen"
 		err = s.store.ReopenFinding(id)
 		detail = "was accepted by " + f.AckBy + ": " + f.AckReason
 	case "assign":
+		action = "finding.assign"
 		err = s.store.AssignFinding(id, in.Assignee, in.Due)
 		detail = assignNote(strings.TrimSpace(in.Assignee), strings.TrimSpace(in.Due))
 	default:
@@ -157,7 +160,7 @@ func (s *Server) apiFindingTriage(w http.ResponseWriter, r *http.Request, who *a
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.auditToken(who, r, "finding."+in.Action, f.Kind+" "+f.Host, detail)
+	s.auditToken(who, r, action, f.Kind+" "+f.Host, detail)
 	if f, err = s.store.GetFinding(id); err != nil {
 		apiError(w, http.StatusInternalServerError, "saved, but the finding could not be read back")
 		return
