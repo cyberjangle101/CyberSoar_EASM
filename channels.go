@@ -319,13 +319,6 @@ func (s *Store) EventsAfter(cursor int64, limit int) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// MaxEventID is the newest event id.
-func (s *Store) MaxEventID() int64 {
-	var n int64
-	_ = s.db.QueryRow(`SELECT COALESCE(MAX(id),0) FROM events`).Scan(&n)
-	return n
-}
-
 func (s *Store) ticketFor(ch int64, key string) (string, bool) {
 	var t string
 	if err := s.db.QueryRow(`SELECT ticket FROM channel_tickets WHERE channel_id=? AND dedupe=?`, ch, key).Scan(&t); err != nil {
@@ -429,6 +422,24 @@ func (cs *ChannelSender) base() string {
 	return strings.TrimRight(cs.publicURL(), "/")
 }
 
+// eventLink is where an event is explained: the host's page, or the watch list for a supplier.
+func eventLink(base string, e Event) string {
+	if e.Kind == supplierKind && base != "" {
+		return base + "/suppliers"
+	}
+	return hostLink(base, e.Host)
+}
+
+// groupLink is the link for one host's events: the first event that has one.
+func groupLink(base string, es []Event) string {
+	for _, e := range es {
+		if e.Host != "" {
+			return eventLink(base, e)
+		}
+	}
+	return hostLink(base, es[0].Root)
+}
+
 func hostLink(base, host string) string {
 	if base == "" || host == "" {
 		return ""
@@ -486,7 +497,7 @@ type hookEvent struct {
 func hookEvents(events []Event, base string) []hookEvent {
 	out := make([]hookEvent, 0, len(events))
 	for _, e := range events {
-		out = append(out, hookEvent{e.ID, e.TS, e.Root, e.Kind, e.Severity, e.Host, e.Detail, hostLink(base, e.Host)})
+		out = append(out, hookEvent{e.ID, e.TS, e.Root, e.Kind, e.Severity, e.Host, e.Detail, eventLink(base, e)})
 	}
 	return out
 }
@@ -563,7 +574,7 @@ func slackBody(events []Event, base string) map[string]any {
 	n := 0
 	for _, h := range hosts {
 		label := "`" + slackEscape(h) + "`"
-		if l := hostLink(base, h); l != "" {
+		if l := groupLink(base, by[h]); l != "" {
 			label = "<" + slackEscape(l) + "|" + slackEscape(h) + ">"
 		}
 		fmt.Fprintf(&sb, "\n%s\n", label)
@@ -589,7 +600,7 @@ func teamsBody(events []Event, base string) map[string]any {
 	n := 0
 	for _, h := range hosts {
 		t := "**" + teamsEscape(h) + "**"
-		if l := hostLink(base, h); l != "" {
+		if l := groupLink(base, by[h]); l != "" {
 			t = "[" + teamsEscape(h) + "](" + l + ")"
 		}
 		body = append(body, map[string]any{"type": "TextBlock", "text": t, "wrap": true, "spacing": "Medium"})
@@ -776,8 +787,12 @@ func (cs *ChannelSender) sendJira(ctx context.Context, c *Channel, events []Even
 }
 
 func (cs *ChannelSender) jiraCreate(ctx context.Context, c *Channel, e Event, key string) error {
-	desc := fmt.Sprintf("%s\n\nDomain: %s\nHost: %s\nSeverity: %s\nType: %s\nFound by CyberSoar EASM at %s.", e.Detail, e.Root, e.Host, e.Severity, e.Kind, e.TS)
-	if l := hostLink(cs.base(), e.Host); l != "" {
+	about := "Domain: " + e.Root + "\nHost: " + e.Host
+	if e.Kind == supplierKind {
+		about = "Supplier: " + e.Host
+	}
+	desc := fmt.Sprintf("%s\n\n%s\nSeverity: %s\nType: %s\nFound by CyberSoar EASM at %s.", e.Detail, about, e.Severity, e.Kind, e.TS)
+	if l := eventLink(cs.base(), e); l != "" {
 		desc += "\n" + l
 	}
 	fields := map[string]any{

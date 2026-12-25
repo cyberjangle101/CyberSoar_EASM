@@ -112,18 +112,27 @@ var schemaStmts = []string{
 	`CREATE TABLE IF NOT EXISTS users(
 		id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
 		hash TEXT NOT NULL, role TEXT NOT NULL, created TEXT NOT NULL)`,
+	// The supplier watch list (suppliers.go). It belongs to no monitored domain.
+	`CREATE TABLE IF NOT EXISTS suppliers(
+		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, domain TEXT NOT NULL DEFAULT '',
+		added TEXT NOT NULL, added_by TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS supplier_claims(
+		supplier_id INTEGER NOT NULL, key TEXT NOT NULL, grp TEXT NOT NULL, victim TEXT NOT NULL, posted TEXT NOT NULL, how TEXT NOT NULL,
+		found TEXT NOT NULL, seen_by TEXT NOT NULL DEFAULT '', seen_at TEXT NOT NULL DEFAULT '', PRIMARY KEY(supplier_id, key))`,
 }
 
 var findingKinds = map[string]bool{"tls-expired": true, "tls-expiring": true, "tls-hostname": true, "tls-untrusted": true, "tls-legacy": true,
 	"default-page": true, "exposed-path": true, "no-https-redirect": true, "bucket-public": true, "bucket-takeover": true, "dangling-cname": true, "asn-unexpected": true, "private-ip": true, "email-auth": true,
 	"lookalike-domain": true, "leaked-credentials": true, "repo-exposure": true, "archived-exposure": true, "cloud-datastore": true,
+	"listed-malicious": true, "ransomware-claim": true, "infostealer-exposure": true,
 	"exposed-service": true, "known-vuln": true, "ip-flagged": true, "eol-software": true, "domain-expiry": true,
 	"dangling-ns": true, "dangling-mx": true, "domain-unlocked": true, "dns-wildcard": true, "ct-unauthorized-ca": true, "shadow-it-ct-subdomain": true,
 	"directory-listing": true, "exposed-api-schema": true, "cors-credential-leak": true, "debug-mode-enabled": true, "second-order-script-takeover": true,
 	"insecure-auth-cookie": true, "missing-security-headers": true, "tls-sni-hostname-leak": true,
 	"unauthenticated-datastore": true, "dns-open-resolver": true, "dns-zone-transfer": true, "snmp-default-creds": true, "ntlm-info-leak": true,
 	"tls-weak-cipher": true, "orphaned-load-balancer": true, "exposed-function-url": true, "waf-origin-bypass": true,
-	"lookalike-tls-issued": true, "phishing-clone": true, "dependency-confusion": true, "firebase-public": true, "secret-in-page": true}
+	"lookalike-tls-issued": true, "phishing-clone": true, "dependency-confusion": true, "firebase-public": true, "secret-in-page": true, "outdated-software": true,
+	"vulnerable-js-library": true, "mail-server-tls": true}
 
 func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
 
@@ -1171,17 +1180,6 @@ func (s *Store) GetFinding(id int64) (*Finding, error) {
 	return &f, nil
 }
 
-// SetFindingStatus acknowledges, reopens or resolves a finding.
-func (s *Store) SetFindingStatus(id int64, status string) error {
-	if status != "open" && status != "ack" {
-		return errors.New("invalid finding status")
-	}
-	if status == "open" {
-		return s.ReopenFinding(id)
-	}
-	return s.AcceptRisk(id, "system", "acknowledged", "")
-}
-
 // EventFilter selects events for the Events page.
 type EventFilter struct {
 	Root, Kind, MinSeverity, Since string
@@ -1358,12 +1356,6 @@ func (t *Tx) AddSubdomain(root, host, sources, now string) (bool, error) {
 		_, err = t.tx.Exec(`UPDATE subdomains SET last_seen=?, sources=?, gone='' WHERE root=? AND host=?`, now, sources, root, host)
 	}
 	return isNew, err
-}
-
-// AddRecord records a DNS record and reports whether it is new.
-func (t *Tx) AddRecord(root, host, rtype, value, now string) (bool, error) {
-	st, err := t.SeeRecord(root, host, rtype, value, now)
-	return st != recSame, err
 }
 
 // recState says what seeing a DNS record meant.

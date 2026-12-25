@@ -4,7 +4,7 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
-**v1.9.25 (confirm before scanning, findings with an owner and a due date, a fuller API):**
+**v1.9.25 (threat intelligence, confirm before scanning, findings with an owner and a due date, a fuller API):**
 
 * **Adding a domain asks for confirmation.** Each time you add a domain, a box asks *Do you confirm that you have authorisation to carry out this scan?* Nothing is added until you do, and the audit log records it. The same goes for a suggested domain.
 * **Findings can be assigned.** Give a finding to a person, with an optional due date, and filter the list by *To me*, *To nobody* or *Overdue*. The evidence page, the API and the JSON exports show it too.
@@ -16,6 +16,22 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 * **Easier to use without a mouse or with a screen reader.** Links in text are underlined, wide tables can be scrolled from the keyboard, and the account button has a name on phones.
 * **Your logo and colour on the report.** *Settings → Report branding* puts them at the top of the PDF report. Text stays readable whichever colour you choose.
 * **Time to fix.** The report shows, for each severity, how long fixes typically take, the oldest open finding and how many are overdue. Set the days allowed under *Settings → Time to fix*; until you do, only findings with a due date can be overdue.
+* **Mail policies that depend on someone else's domain.** The agent now follows everything your SPF and DMARC records point at, and reports a domain nobody has registered (whoever registers it can send mail as you, or read your DMARC reports), an SPF include with no record behind it, and report addresses that do not accept your reports.
+* **Mail policies that only look valid.** An SPF record with no ending, an included record that lets anyone send, and a DMARC record that is published twice or has no usable policy are now reported. They used to pass.
+* **Unsupported server software, seen first-hand.** With active checks on, a PHP, IIS, Apache or OpenSSL version past its support date is reported from the server's own headers, without needing Shodan.
+* **More exposed files.** 18 more are looked for: other copies of `.env` and `wp-config.php`, Git, Docker, Kubernetes and SSH credentials, Terraform state, site backups, application logs, Adminer and the Spring Boot memory dump (which is never downloaded).
+* **DKIM keys on lapsed domains.** A DKIM alias left behind for an old mail service is reported when its domain is unregistered: whoever buys it could sign mail as you.
+* **Your mail servers' encryption.** With active checks on, your own mail servers are asked for encryption on port 25, and missing encryption, encryption older than TLS 1.2 or a failing certificate is reported. Many networks block outgoing port 25; nothing is reported then.
+* **JavaScript libraries with known holes.** Old versions of jQuery, Bootstrap, AngularJS and seven other libraries on your home pages are reported, with the version that fixes them.
+* **A Threat intelligence page.** It shows the threats that concern you, the exploited vulnerabilities that may affect your addresses, what attackers newly exploit, and who ransomware groups claim to have attacked. Look up any address, domain, CVE or supplier's name: the answer comes from lists on your own machine, so nobody learns what you looked up. The API and AI assistants can use it too.
+* **Names that point at criminal infrastructure.** Your addresses are compared with Feodo Tracker (botnet control servers) and Spamhaus DROP (criminal networks) at every scan, and IPsum's blacklist count gives a second opinion on addresses that other sources flag.
+* **An alert when attackers start using a vulnerability you already have.** When CISA lists a vulnerability as exploited and it is reported on one of your addresses, you now hear about it within about a day, without waiting for a scan. Before, the finding turned High without an alert.
+* **Needs attention.** The dashboard and the digest email start with what to look at now: threat findings, exploited vulnerabilities, suppliers to review and overdue findings.
+* **A supplier watch list.** List the organisations you depend on, by name, domain or both, and get an alert when a ransomware group claims to have attacked one. Names are compared on your own machine, and suppliers are never scanned or contacted.
+* **Ransomware claims about you.** If a ransomware group names your domain on its leak site, or an organisation with exactly your name, you get a finding.
+* **Optional: stolen logins and phishing pages.** Hudson Rock can say whether logins for your domain were stolen by malware (it receives your domain name), and OpenPhish whether a phishing page sits on your names (its free list is for non-commercial use). Both are off until you switch them on.
+* **An unexpected answer can no longer stop the agent.** If a server's answer trips a fault in one of the checks, that scan fails and is retried; before, the whole program ended.
+* **Open Memcached servers that were missed.** The check read only the first piece of the answer and could overlook a server that sends it in several.
 * **Confirmation questions that never appeared.** Installing or removing a certificate and changing the web address now ask first, as they were meant to.
 * **Garbled characters fixed.** *Assets* showed `→`, `…` and `—` as stray letters in the details of host names, addresses and certificates.
 

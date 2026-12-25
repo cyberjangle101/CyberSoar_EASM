@@ -17,6 +17,8 @@ import (
 // Independent sources are:
 //   - Shodan: InternetDB and the Shodan API are views of one dataset, so together they count once;
 //   - Censys, which scans the internet on its own;
+//   - IPsum, which counts blacklists: an address is only on its list when three or more name it, so
+//     even when one of those is SANS ISC's, at least two others agree;
 //   - an active check by this agent (a TCP connection to the port, for exposed services);
 //   - an analyst who confirmed the finding by hand, with a note saying how.
 //

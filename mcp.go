@@ -450,6 +450,47 @@ var mcpTools = []mcpTool{
 		},
 	},
 	{
+		Name: "threat_overview", Title: "Threat intelligence overview",
+		Description: "What threatens the organisation from outside: open threat findings, exploited vulnerabilities (CISA KEV) that may affect its addresses, newly exploited vulnerabilities, and recent ransomware leak-site claims worldwide. A claim is not proof, and most claims are about other organisations.",
+		Props:       map[string]any{},
+		Run: func(s *Server, _ *http.Request, _ *apiWho, _ map[string]any) (any, error) {
+			o, err := s.threatOverview()
+			if err != nil {
+				return nil, err
+			}
+			return o.forAPI(), nil
+		},
+	},
+	{
+		Name: "lookup_threat", Title: "Look up an indicator",
+		Description: "Check one IP address, domain, web address, CVE number or organisation name against the threat lists downloaded on this agent, and list the monitored assets and findings that involve it. Not being listed does not prove something is harmless.",
+		Props:       map[string]any{"indicator": str("An IP address, domain, URL, CVE number, or a name of at least 3 characters, such as a supplier or ransomware group.")},
+		Required:    []string{"indicator"},
+		Run: func(s *Server, _ *http.Request, _ *apiWho, args map[string]any) (any, error) {
+			ind, ok := parseIndicator(argStr(args, "indicator"))
+			if !ok {
+				return nil, inputErr("indicator must be an IP address, a domain, a web address, a CVE number or a name of at least 3 characters")
+			}
+			a, err := s.lookupThreat(ind)
+			if err != nil {
+				return nil, err
+			}
+			return a.forAPI(), nil
+		},
+	},
+	{
+		Name: "list_suppliers", Title: "Supplier watch list",
+		Description: "The organisations the user depends on and the ransomware leak-site claims about them. A claim is not proof; matched_by \"name\" may be another organisation with the same name. No claim does not mean a supplier was not attacked.",
+		Props:       map[string]any{},
+		Run: func(s *Server, _ *http.Request, _ *apiWho, _ map[string]any) (any, error) {
+			v, err := s.supplierView()
+			if err != nil {
+				return nil, err
+			}
+			return v.forAPI(), nil
+		},
+	},
+	{
 		Name: "request_scan", Title: "Rescan a monitored domain",
 		Description: "Queue a new scan of a domain that is already monitored (it cannot add new domains). Needs an analyst token. Use only when the person asks for fresh results.",
 		Props:       map[string]any{"target": str("The monitored domain to rescan.")},

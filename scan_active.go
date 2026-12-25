@@ -128,6 +128,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 	s.prog("Checking web services", 80, fmt.Sprintf("%d probes", len(jobs)))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var cr crashes
 	sem := make(chan struct{}, cfg.Concurrency)
 	for _, j := range jobs {
 		if ctx.Err() != nil {
@@ -138,6 +139,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		go func(j probeJob) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer cr.catch()
 			wr := pr.probeWeb(ctx, j.host, j.ip, j.port, schemeFor(j.port))
 			wr.Takeover = s.unclaimedService(results[j.host], wr.rootBody)
 			wr.rootBody = nil
@@ -147,7 +149,9 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			mu.Lock()
 			if wr.Reached {
 				d.results = append(d.results, wr)
-				d.scopes[webScope(j.host, j.port)] = true
+				if !wr.Partial {
+					d.scopes[webScope(j.host, j.port)] = true
+				}
 			}
 			mu.Unlock()
 		}(j)
@@ -161,6 +165,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		go func(host, provider, name string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer cr.catch()
 			br := pr.checkBucket(ctx, provider, name)
 			mu.Lock()
 			d.buckets[host] = append(d.buckets[host], br)
@@ -171,6 +176,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 		}(b.host, b.provider, b.name)
 	}
 	wg.Wait()
+	cr.raise()
 	sort.Slice(d.results, func(i, j int) bool {
 		if d.results[i].Host != d.results[j].Host {
 			return d.results[i].Host < d.results[j].Host
@@ -203,6 +209,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			go func(host string, sr storageRef) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer cr.catch()
 				br := pr.checkBucket(ctx, sr.Provider, sr.Name)
 				br.Via = sr.Via
 				mu.Lock()
@@ -214,6 +221,7 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			}(onHost[i], sr)
 		}
 		wg.Wait()
+		cr.raise()
 	}
 
 	// EASM-WEB-009: is every domain the pages load scripts from still registered?
@@ -369,6 +377,12 @@ func (s *Scanner) applyActive(tx *Tx, root string, d *activeData, now string, em
 		}
 		if wr.DefaultPg != "" && wr.Status == 200 {
 			raise(k("default-page"), "default-page", "low", wr.Host, fmt.Sprintf("%s shows the %s: the service was installed and never set up.", wr.URL(), wr.DefaultPg), "")
+		}
+		for _, o := range outdatedSoftware(time.Now(), wr.Server, wr.Powered) {
+			raise(k("outdated-software", strings.ToLower(o.Product)), "outdated-software", "medium", wr.Host, fmt.Sprintf("%s says it runs %s.", wr.URL(), o.Detail), "")
+		}
+		for _, j := range wr.OldJS {
+			raise(k("vulnerable-js-library", j.Slug), "vulnerable-js-library", j.Severity, wr.Host, fmt.Sprintf("%s uses %s.", wr.URL(), j.Detail), "")
 		}
 		for _, h := range wr.Hits {
 			raise(k("exposed-path", h.Path), "exposed-path", h.Severity, wr.Host, fmt.Sprintf("%s%s: %s.", strings.TrimSuffix(wr.URL(), "/"), h.Path, h.Why), "")

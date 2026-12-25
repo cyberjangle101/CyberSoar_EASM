@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -163,7 +164,7 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 	}
 	s.tpl = map[string]*template.Template{}
-	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant"}
+	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant", "threats", "suppliers"}
 	for _, p := range pages {
 		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/layout.html", "web/templates/progress.html", "web/templates/triage.html", "web/templates/targetstable.html", "web/templates/domain.html", "web/templates/"+p+".html")
 		if err != nil {
@@ -326,6 +327,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /account", s.auth(permView, s.accountView))
 	mux.HandleFunc("POST /account/theme", s.auth(permView, s.themeSet))
 	mux.HandleFunc("GET /search", s.auth(permView, s.search))
+	mux.HandleFunc("GET /threats", s.auth(permView, s.threats))
+	mux.HandleFunc("GET /suppliers", s.auth(permView, s.suppliers))
+	mux.HandleFunc("POST /suppliers", s.auth(permTriage, s.suppliersAdd))
+	mux.HandleFunc("POST /suppliers/{id}/review", s.auth(permTriage, s.supplierReview))
+	mux.HandleFunc("POST /suppliers/{id}/delete", s.auth(permTriage, s.supplierDelete))
 	mux.HandleFunc("GET /assistant", s.auth(permView, s.assistantView))
 	mux.HandleFunc("POST /assistant", s.auth(permView, s.assistantAsk))
 	mux.HandleFunc("POST /account/password", s.auth(permView, s.accountPassword))
@@ -344,6 +350,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/findings", s.api(permView, s.apiFindingsList))
 	mux.HandleFunc("GET /api/v1/events", s.api(permView, s.apiEvents))
 	mux.HandleFunc("GET /api/v1/assets", s.api(permView, s.apiAssets))
+	mux.HandleFunc("GET /api/v1/suppliers", s.api(permView, s.apiSuppliers))
+	mux.HandleFunc("GET /api/v1/threats", s.api(permView, s.apiThreats))
+	mux.HandleFunc("GET /api/v1/threats/lookup", s.api(permView, s.apiThreatLookup))
 	mux.HandleFunc("GET /api/v1/report", s.api(permView, s.apiReport))
 	mux.HandleFunc("GET /api/v1/export/sarif", s.api(permView, s.apiSARIF))
 	mux.HandleFunc("GET /api/v1/export/stix", s.api(permView, s.apiSTIX))
@@ -961,6 +970,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, sess *Session
 		s.serverError(w, r, sess, err)
 		return
 	}
+	attention, err := s.eng.Attention()
+	if err != nil {
+		s.serverError(w, r, sess, err)
+		return
+	}
 	settings, _ := s.store.LoadSettings()
 	refresh := 0
 	for _, t := range rows {
@@ -975,7 +989,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, sess *Session
 	s.render(w, r, sess, "dashboard", http.StatusOK, map[string]any{
 		"Title": "Dashboard", "Nav": "dashboard", "Stats": stats, "Rows": rows, "Scans": scans,
 		"Settings": settings, "SMTPOff": !settings.SMTPEnabled, "Refresh": refresh, "Form": form,
-		"ShowGuide": s.guideWanted(sess),
+		"ShowGuide": s.guideWanted(sess), "Attention": attention,
 	})
 }
 
@@ -1435,7 +1449,8 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 
 var eventKinds = []string{"subdomain", "cert", "dns-a", "dns-aaaa", "dns-cname", "dns-ns", "dns-mx", "dns-txt",
 	"dangling-cname", "dangling-ns", "dangling-mx", "dns-wildcard", "domain-unlocked", "ct-unauthorized-ca", "shadow-it-ct-subdomain",
-	"asn-unexpected", "private-ip", "email-auth", "dns-removed", "host-gone", "service-removed", "finding-resolved", "web-service", "related-domain", "lookalike-domain", "archived-exposure", "leaked-credentials", "repo-exposure", "cloud-service"}
+	"asn-unexpected", "private-ip", "email-auth", "dns-removed", "host-gone", "service-removed", "finding-resolved", "web-service", "related-domain", "lookalike-domain", "archived-exposure", "leaked-credentials", "repo-exposure",
+	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service", supplierKind, exploitedKind}
 
 // events renders the change log.
 func (s *Server) events(w http.ResponseWriter, r *http.Request, sess *Session) {
@@ -1715,6 +1730,8 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.ThreatMinerEnabled = on("threatminer_enabled")
 	s.DNSOverHTTPS, s.ISCEnabled, s.EPSSEnabled, s.KEVEnabled = on("dns_over_https"), on("isc_enabled"), on("epss_enabled"), on("kev_enabled")
 	s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled = on("tor_exit_enabled"), on("cloud_ranges_enabled"), on("takeover_feed_enabled")
+	s.FeodoEnabled, s.DROPEnabled, s.IPsumEnabled = on("feodo_enabled"), on("drop_enabled"), on("ipsum_enabled")
+	s.RansomwareEnabled, s.OpenPhishEnabled, s.HudsonRockEnabled = on("ransomware_enabled"), on("openphish_enabled"), on("hudsonrock_enabled")
 	s.ShodanEnabled, s.ShodanDomainLookup = on("shodan_enabled"), on("shodan_domain_lookup")
 	s.CensysEnabled, s.CensysOrgID, s.VirusTotalEnabled = on("censys_enabled"), str("censys_org_id"), on("virustotal_enabled")
 	s.HIBPEnabled, s.GitHubEnabled = on("hibp_enabled"), on("github_enabled")
@@ -1878,10 +1895,12 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request, sess *Sess
 }
 
 // threatIntelChecks are the off-by-default threat-intelligence checks and the finding kind each raises.
-var threatIntelChecks = []struct {
+type threatCheck struct {
 	label, kind string
 	on          func(Settings) bool
-}{
+}
+
+var threatIntelChecks = []threatCheck{
 	{"look-alike domains", "lookalike-domain", func(s Settings) bool { return s.LookalikeEnabled }},
 	{"certificates on look-alikes", "lookalike-tls-issued", func(s Settings) bool { return s.LookalikeEnabled }},
 	{"look-alike site clones", "phishing-clone", func(s Settings) bool { return s.LookalikeEnabled && s.LookalikeProbe }},
@@ -1889,13 +1908,20 @@ var threatIntelChecks = []struct {
 	{"public code", "repo-exposure", func(s Settings) bool { return s.GitHubEnabled }},
 	{"archived files", "archived-exposure", func(s Settings) bool { return s.ArchiveExposureEnabled }},
 	{"leaked accounts", "leaked-credentials", func(s Settings) bool { return s.HIBPEnabled }},
+	{"stolen logins", "infostealer-exposure", func(s Settings) bool { return s.HudsonRockEnabled }},
+}
+
+// threatListChecks are the threat-list checks that are on by default; switching one off closes its findings too.
+var threatListChecks = []threatCheck{
+	{"ransomware claims", "ransomware-claim", func(s Settings) bool { return s.RansomwareEnabled }},
+	{"threat list", "listed-malicious", func(s Settings) bool { return s.FeodoEnabled || s.DROPEnabled || s.OpenPhishEnabled }},
 }
 
 // closeSwitchedOffIntel closes the open findings of each threat-intelligence check that was just
 // switched off (nothing re-checks them once it is off) and audits it. It describes what it closed.
 func (s *Server) closeSwitchedOffIntel(r *http.Request, sess *Session, cur, next Settings) string {
 	var parts []string
-	for _, c := range threatIntelChecks {
+	for _, c := range slices.Concat(threatIntelChecks, threatListChecks) {
 		if !c.on(cur) || c.on(next) {
 			continue
 		}

@@ -202,7 +202,7 @@ func (p *Prober) memcachedOpen(ctx context.Context, ip string, port int) (string
 	if err != nil {
 		return "", err
 	}
-	if strings.Contains(r, "STAT version") {
+	if strings.HasPrefix(r, "STAT ") { // the version comes later in the answer, which may arrive in pieces
 		return "Memcached answers stats without a password, so anyone can read cached data (and use it for traffic amplification)", nil
 	}
 	return "", nil

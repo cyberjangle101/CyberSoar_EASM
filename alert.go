@@ -103,13 +103,14 @@ type mailData struct {
 	Summary                       []kindCount
 	Groups                        []mailGroup
 	EventsURL, FindingsURL        string
+	Heading, Scope                string // what the alert is about, and whose
 }
 
 var sevColor = map[string]template.CSS{"high": "#b42318", "medium": "#b54708", "low": "#1d4ed8", "info": "#52606d"}
 
 const htmlTemplate = `<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2933">
-<h2 style="margin:0 0 4px 0">EASM: {{.Total}} new external asset change{{if ne .Total 1}}s{{end}}</h2>
-<p style="margin:0 0 16px 0;color:#52606d">{{.Roots}} domain(s) &middot; highest severity <b>{{.MaxSeverity}}</b> &middot; {{.Generated}} &middot; agent {{.Agent}}</p>
+<h2 style="margin:0 0 4px 0">EASM: {{.Total}} {{.Heading}}</h2>
+<p style="margin:0 0 16px 0;color:#52606d">{{.Scope}} &middot; highest severity <b>{{.MaxSeverity}}</b> &middot; {{.Generated}} &middot; agent {{.Agent}}</p>
 {{if .EventsURL}}<p style="margin:0 0 16px 0"><a href="{{.EventsURL}}">Open the changes in EASM</a>{{if .FindingsURL}} &middot; <a href="{{.FindingsURL}}">Open findings</a>{{end}}</p>{{end}}
 <table cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-bottom:18px">
 <tr style="background:#f0f4f8"><th align="left" style="border:1px solid #d9e2ec">Type</th><th align="right" style="border:1px solid #d9e2ec">Count</th></tr>
@@ -145,7 +146,9 @@ func renderAlert(events []Event, cfg *Config) (subject, plain, htmlBody string) 
 	counts := map[string]int{}
 	maxSev := "info"
 	for _, e := range sorted {
-		roots[e.Root] = true
+		if e.Root != "" { // a supplier belongs to no domain
+			roots[e.Root] = true
+		}
 		counts[e.Kind]++
 		if sevRank(e.Severity) > sevRank(maxSev) {
 			maxSev = e.Severity
@@ -185,7 +188,9 @@ func renderAlert(events []Event, cfg *Config) (subject, plain, htmlBody string) 
 		gi, ok := idx[key]
 		if !ok {
 			g := mailGroup{Host: key, Severity: strings.ToUpper(e.Severity), Color: sevColor[strings.ToLower(e.Severity)]}
-			if base != "" && inScope(key, e.Root) {
+			if base != "" && e.Kind == supplierKind {
+				g.Link = eventLink(base, e)
+			} else if base != "" && inScope(key, e.Root) {
 				g.Link = base + "/assets/view?" + url.Values{"type": {"domain"}, "id": {key}}.Encode()
 			}
 			data.Groups = append(data.Groups, g)
@@ -196,8 +201,13 @@ func renderAlert(events []Event, cfg *Config) (subject, plain, htmlBody string) 
 			Detail: e.Detail, Color: sevColor[strings.ToLower(e.Severity)]})
 	}
 
+	data.Heading, data.Scope = "new external asset change(s)", fmt.Sprintf("%d domain(s)", data.Roots)
 	subject = fmt.Sprintf("%s %d new asset change(s) across %d domain(s) - highest severity %s",
 		cfg.SMTP.SubjectPrefix, data.Total, data.Roots, data.MaxSeverity)
+	if data.Roots == 0 { // only suppliers (suppliers.go)
+		data.Heading, data.Scope = "ransomware claim(s) about your suppliers", "supplier watch list"
+		subject = fmt.Sprintf("%s %d %s - highest severity %s", cfg.SMTP.SubjectPrefix, data.Total, data.Heading, data.MaxSeverity)
+	}
 
 	var hb bytes.Buffer
 	if err := htmlTpl.Execute(&hb, data); err != nil {
@@ -206,8 +216,8 @@ func renderAlert(events []Event, cfg *Config) (subject, plain, htmlBody string) 
 	}
 
 	var pb bytes.Buffer
-	_, _ = fmt.Fprintf(&pb, "EASM: %d new external asset change(s) across %d domain(s)\nHighest severity: %s | %s | agent %s\n",
-		data.Total, data.Roots, data.MaxSeverity, data.Generated, data.Agent)
+	_, _ = fmt.Fprintf(&pb, "EASM: %d %s, %s\nHighest severity: %s | %s | agent %s\n",
+		data.Total, data.Heading, data.Scope, data.MaxSeverity, data.Generated, data.Agent)
 	if data.EventsURL != "" {
 		_, _ = fmt.Fprintf(&pb, "Changes: %s\nFindings: %s\n", data.EventsURL, data.FindingsURL)
 	}

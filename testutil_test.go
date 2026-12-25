@@ -576,6 +576,7 @@ func newHarness(t testing.TB) *harness {
 	// Keyless sources added in v1.9.8 would reach the real internet; tests that need them switch them on against fakes.
 	st.CertSpotterEnabled, st.URLScanEnabled, st.WaybackEnabled, st.THCEnabled, st.DNSOverHTTPS = false, false, false, false, false
 	st.ISCEnabled, st.EPSSEnabled, st.KEVEnabled, st.TorExitEnabled, st.CloudRangesEnabled, st.TakeoverFeedEnabled = false, false, false, false, false, false
+	st.FeodoEnabled, st.DROPEnabled, st.IPsumEnabled, st.RansomwareEnabled = false, false, false, false
 	st.DigestFrequency = "off"
 	st.CrtShMaxAttempts = 2
 	st.SMTPEnabled, st.SMTPHost, st.SMTPPort, st.SMTPSecurity = true, "127.0.0.1", h.smtp.port(), "none"
@@ -647,6 +648,7 @@ type fakeIntel struct {
 	vtSubs     []string
 	vtKey      string
 	rdap       map[string]string // domain -> JSON body (missing = 404)
+	hudson     map[string]string // domain -> JSON body (missing = 500)
 	packages   map[string]bool   // "npm/name" or "pypi/name" that exist on the registry
 	forceCode  map[string]int    // service name -> forced HTTP status
 	hits       map[string]int
@@ -654,7 +656,7 @@ type fakeIntel struct {
 }
 
 func newFakeIntel(t testing.TB) *fakeIntel {
-	f := &fakeIntel{idb: map[string]string{}, shodan: map[string]string{}, censys: map[string]string{}, rdap: map[string]string{},
+	f := &fakeIntel{idb: map[string]string{}, shodan: map[string]string{}, censys: map[string]string{}, rdap: map[string]string{}, hudson: map[string]string{},
 		forceCode: map[string]int{}, hits: map[string]int{}}
 	reply := func(w http.ResponseWriter, name string, body string, ok bool) {
 		f.hits[name]++
@@ -731,6 +733,16 @@ func newFakeIntel(t testing.TB) *fakeIntel {
 			reply(w, reg, `{"name":"`+name+`"}`, ok)
 		})
 	}
+	mux.HandleFunc("/hudson/search-by-domain", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		b, ok := f.hudson[r.URL.Query().Get("domain")]
+		if !ok {
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		}
+		reply(w, "hudson", b, true)
+	})
 	mux.HandleFunc("/rdap/", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -744,7 +756,7 @@ func newFakeIntel(t testing.TB) *fakeIntel {
 
 func (f *fakeIntel) urls() intelURLs {
 	return intelURLs{internetdb: f.srv.URL + "/idb/", shodan: f.srv.URL + "/shodan/", censys: f.srv.URL + "/censys/",
-		virustotal: f.srv.URL + "/vt/", rdap: f.srv.URL + "/rdap/", npm: f.srv.URL + "/npm/", pypi: f.srv.URL + "/pypi/"}
+		virustotal: f.srv.URL + "/vt/", rdap: f.srv.URL + "/rdap/", npm: f.srv.URL + "/npm/", pypi: f.srv.URL + "/pypi/", hudsonrock: f.srv.URL + "/hudson/"}
 }
 
 func (f *fakeIntel) hitCount(name string) int {

@@ -32,6 +32,7 @@ func (h *harness) seedExample() {
 	d := h.dns
 	d.add(t, "example.test. 60 IN A 203.0.113.10")
 	d.add(t, `example.test. 60 IN TXT "v=spf1 include:_spf.example.net -all"`)
+	d.add(t, `_spf.example.net. 60 IN TXT "v=spf1 ip4:203.0.113.0/24 -all"`) // the included record exists (EASM-MAIL-019, 020)
 	d.add(t, "example.test. 60 IN MX 10 mail.example.test.")
 	d.add(t, "mail.example.test. 60 IN A 203.0.113.12") // the mail server exists (EASM-DNS-009)
 	cleanMailDNS(t, d, "example.test")

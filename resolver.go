@@ -310,14 +310,8 @@ func (r *Resolver) TXT(ctx context.Context, name string) (txts []string, nx bool
 	return collectRRs(in, cleanName(name), dns.TypeTXT), false, nil
 }
 
-// WildcardIPs probes random labels under root; any IPs returned reveal wildcard DNS.
-func (r *Resolver) WildcardIPs(ctx context.Context, root string) map[string]struct{} {
-	ips, _ := r.WildcardCheck(ctx, root)
-	return ips
-}
-
-// WildcardCheck is WildcardIPs that also says whether the probes were answered at all, so
-// an empty result can be told apart from lookups that failed.
+// WildcardCheck probes random labels under root; any IPs returned reveal wildcard DNS.
+// It also says whether the probes were answered at all, so an empty result can be told apart from lookups that failed.
 func (r *Resolver) WildcardCheck(ctx context.Context, root string) (ips map[string]struct{}, answered bool) {
 	ips = map[string]struct{}{}
 	for i := 0; i < 2; i++ {

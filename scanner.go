@@ -90,20 +90,23 @@ func (s *Scanner) resolveAll(ctx context.Context, hosts []string) map[string]*Ho
 	var doneH atomic.Int64
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var cr crashes
 	jobs := make(chan string)
 	for i := 0; i < s.cfg.DNS.Workers; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for h := range jobs {
-				hr := s.res.ResolveHost(ctx, h)
-				n := int(doneH.Add(1))
-				if n%10 == 0 || n == len(hosts) {
-					s.prog("Resolving DNS", 31+34*n/max(len(hosts), 1), fmt.Sprintf("%d of %d hosts", n, len(hosts)))
-				}
-				mu.Lock()
-				out[h] = hr
-				mu.Unlock()
+				cr.do(func() {
+					hr := s.res.ResolveHost(ctx, h)
+					n := int(doneH.Add(1))
+					if n%10 == 0 || n == len(hosts) {
+						s.prog("Resolving DNS", 31+34*n/max(len(hosts), 1), fmt.Sprintf("%d of %d hosts", n, len(hosts)))
+					}
+					mu.Lock()
+					out[h] = hr
+					mu.Unlock()
+				})
 			}
 		}()
 	}
@@ -117,6 +120,7 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+	cr.raise()
 	return out
 }
 
@@ -289,6 +293,7 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 
 	// 4d. Wider discovery (optional): look-alikes, related domains, leaked accounts, public code
 	ext := s.gatherExtra(ctx, t, disc, results, wildcard)
+	threats := s.gatherThreats(t, hosts, results, wildcard)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -514,6 +519,7 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 	check(s.applyIntel(tx, t, intel, asns, now, emit, raise, seen))
 	check(s.applyActive(tx, root, act, now, emit, raise))
 	check(s.applyExtra(tx, t, ext, now, emit, raise))
+	s.applyThreats(t, threats, raise)
 
 	for _, is := range mail.issues {
 		raise("email:"+is.Host+":"+is.Code, "email-auth", is.Severity, is.Host, is.Detail, "")
@@ -561,7 +567,8 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 			"directory-listing", "exposed-api-schema", "debug-mode-enabled", "cors-credential-leak", "insecure-auth-cookie", "missing-security-headers",
 			"second-order-script-takeover", "tls-sni-hostname-leak",
 			"unauthenticated-datastore", "dns-open-resolver", "dns-zone-transfer", "snmp-default-creds", "ntlm-info-leak", "tls-weak-cipher",
-			"orphaned-load-balancer", "exposed-function-url", "waf-origin-bypass", "dependency-confusion", "firebase-public", "secret-in-page":
+			"orphaned-load-balancer", "exposed-function-url", "waf-origin-bypass", "dependency-confusion", "firebase-public", "secret-in-page", "outdated-software",
+			"vulnerable-js-library", "mail-server-tls":
 			// Only a web check that ran this scan can show these are gone. (Before 1.9.16 the
 			// login-portal, takeover, security.txt, HSTS and weak-certificate findings fell
 			// through to the DNS rule below, so switching active checks off closed them.)
@@ -569,8 +576,13 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 			if hr := results[f.Host]; !reliable && act != nil && act.enabled && hr != nil && hr.NX && len(hr.Failed) == 0 {
 				reliable = true // the host no longer exists, so what was wrong with it is gone too
 			}
-		case "lookalike-domain", "leaked-credentials", "repo-exposure", "phishing-clone", "lookalike-tls-issued", "archived-exposure":
+		case "lookalike-domain", "leaked-credentials", "repo-exposure", "phishing-clone", "lookalike-tls-issued", "archived-exposure", "infostealer-exposure":
 			reliable = ext.reliableFor(f.Kind, f.Key)
+		case "listed-malicious", "ransomware-claim":
+			reliable = threats.reliableFor(f.Kind, f.Key, failed == 0)
+			if hr := results[f.Host]; !reliable && f.Kind == "listed-malicious" && hr != nil && hr.NX && len(hr.Failed) == 0 {
+				reliable = true // the name is gone
+			}
 		default:
 			if hr := results[f.Host]; hr != nil {
 				reliable = hr.NX || len(hr.Failed) == 0

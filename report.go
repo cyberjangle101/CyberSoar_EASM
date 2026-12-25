@@ -57,13 +57,14 @@ type Report struct {
 	CertTotal      int             `json:"certificates_total"`
 
 	// Management view (see report_model.go); not part of the JSON export.
-	Exec             ExecSummary    `json:"-"`
-	NewFindings      []Finding      `json:"-"`
-	ResolvedFindings []Finding      `json:"-"`
-	ByAsset          []AssetGroup   `json:"-"`
-	ByFinding        []FindingGroup `json:"-"`
-	Filter           ReportOpts     `json:"-"`
-	Brand            Branding       `json:"-"` // Settings → Report branding
+	Exec             ExecSummary     `json:"-"`
+	NewFindings      []Finding       `json:"-"`
+	ResolvedFindings []Finding       `json:"-"`
+	ByAsset          []AssetGroup    `json:"-"`
+	ByFinding        []FindingGroup  `json:"-"`
+	Filter           ReportOpts      `json:"-"`
+	Brand            Branding        `json:"-"` // Settings → Report branding
+	Attention        []AttentionItem `json:"-"` // digest email only (exploited.go)
 }
 
 // MarshalJSON writes the report with the same field names the CSV exports use.
@@ -252,11 +253,13 @@ const digestHTML = `<!doctype html><html><body style="font-family:Segoe UI,Arial
 <tr style="background:#f0f4f8"><th align="left" style="border:1px solid #d9e2ec">Target</th><th align="right" style="border:1px solid #d9e2ec">Hosts</th><th align="right" style="border:1px solid #d9e2ec">New hosts</th><th align="right" style="border:1px solid #d9e2ec">Open findings</th><th align="left" style="border:1px solid #d9e2ec">Last scan</th></tr>
 {{range .Report.Targets}}<tr><td style="border:1px solid #d9e2ec">{{.Domain}}</td><td align="right" style="border:1px solid #d9e2ec">{{.Hosts}}</td><td align="right" style="border:1px solid #d9e2ec">{{.NewHosts}}</td><td align="right" style="border:1px solid #d9e2ec">{{.FindingTotal}}</td><td style="border:1px solid #d9e2ec">{{.LastScan}}</td></tr>
 {{end}}</table>
+{{if .Report.Attention}}<h3 style="margin:18px 0 6px 0">Needs attention</h3>
+<ul style="margin:0 0 12px 0">{{range .Report.Attention}}<li>{{if $.PublicURL}}<a href="{{$.PublicURL}}{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{if .Note}}. {{.Note}}{{end}}</li>{{end}}</ul>{{end}}
 <h3 style="margin:18px 0 6px 0">Open findings ({{len .Findings}})</h3>
 {{if .Findings}}<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%">
 <tr style="background:#f0f4f8"><th align="left" style="border:1px solid #d9e2ec">Severity</th><th align="left" style="border:1px solid #d9e2ec">Finding</th><th align="left" style="border:1px solid #d9e2ec">Source</th><th align="left" style="border:1px solid #d9e2ec">Risk</th><th align="left" style="border:1px solid #d9e2ec">Fix</th></tr>
 {{range .Findings}}<tr><td style="border:1px solid #d9e2ec;font-weight:bold;color:{{index $.SevColor .Severity}}">{{.Severity}}</td><td style="border:1px solid #d9e2ec"><strong>{{(finfo .).Title}}</strong><br><span style="font-family:Consolas,monospace">{{.Host}}</span><br><span style="font-size:12px">{{.Detail}}</span></td><td style="border:1px solid #d9e2ec;font-size:12px">{{(finfo .).Source}}</td><td style="border:1px solid #d9e2ec;font-size:12px">{{(finfo .).Risk}}</td><td style="border:1px solid #d9e2ec;font-size:12px">{{(finfo .).Solution}}</td></tr>
-{{end}}</table>{{else}}<p>None. Nothing needs attention.</p>{{end}}
+{{end}}</table>{{else}}<p>None.</p>{{end}}
 <h3 style="margin:18px 0 6px 0">Changes in this period ({{len .Report.Changes}})</h3>
 {{if .Report.ChangeCounts}}<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-bottom:10px">
 {{range .Report.ChangeCounts}}<tr><td style="border:1px solid #d9e2ec">{{.Kind}}</td><td align="right" style="border:1px solid #d9e2ec">{{.Count}}</td></tr>
@@ -306,6 +309,16 @@ func renderDigest(rep *Report, cfg *Config) (subject, plain, htmlBody string) {
 		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%s\n", t.Domain, t.Hosts, t.NewHosts, t.FindingTotal(), t.LastScan)
 	}
 	_ = w.Flush()
+	if len(rep.Attention) > 0 {
+		pb.WriteString("\nNeeds attention:\n")
+		for _, a := range rep.Attention {
+			_, _ = fmt.Fprintf(&pb, "  - %s", a.Text)
+			if a.Note != "" {
+				_, _ = fmt.Fprintf(&pb, ". %s", a.Note)
+			}
+			pb.WriteString("\n")
+		}
+	}
 	_, _ = fmt.Fprintf(&pb, "\nOpen findings (%d):\n", len(rep.Findings))
 	for _, f := range rep.Findings {
 		i := describeFinding(f)

@@ -146,7 +146,7 @@ func findingCategory(kind string) string {
 	switch {
 	case kind == "email-auth":
 		return "Email security"
-	case strings.HasPrefix(kind, "tls-"), kind == "domain-expiry", kind == "domain-unlocked", kind == "ct-unauthorized-ca":
+	case strings.HasPrefix(kind, "tls-"), kind == "domain-expiry", kind == "domain-unlocked", kind == "ct-unauthorized-ca", kind == "mail-server-tls":
 		return "Certificates & TLS"
 	case kind == "dangling-cname", kind == "dangling-ns", kind == "dangling-mx", kind == "bucket-takeover", kind == "bucket-public", kind == "cloud-datastore", kind == "firebase-public":
 		return "Take-over & cloud storage"
@@ -162,8 +162,10 @@ func findingCategory(kind string) string {
 		return "Ownership & network"
 	case kind == "lookalike-domain", kind == "leaked-credentials", kind == "repo-exposure", kind == "secret-in-page", kind == "lookalike-tls-issued", kind == "phishing-clone", kind == "dependency-confusion":
 		return "Brand & data leakage"
+	case kind == "listed-malicious", kind == "ransomware-claim", kind == "infostealer-exposure":
+		return "Threat intelligence"
 	case kind == "default-page", kind == "exposed-path", kind == "archived-exposure", kind == "no-https-redirect", kind == "directory-listing", kind == "exposed-api-schema",
-		kind == "cors-credential-leak", kind == "debug-mode-enabled", kind == "second-order-script-takeover", kind == "insecure-auth-cookie", kind == "missing-security-headers":
+		kind == "cors-credential-leak", kind == "debug-mode-enabled", kind == "outdated-software", kind == "vulnerable-js-library", kind == "second-order-script-takeover", kind == "insecure-auth-cookie", kind == "missing-security-headers":
 		return "Web applications"
 	}
 	return "Other"

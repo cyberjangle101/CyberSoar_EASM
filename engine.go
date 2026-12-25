@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- schedule jitter only, not security-sensitive
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +36,9 @@ type Engine struct {
 
 	mu        sync.Mutex
 	lastPrune time.Time
+
+	lastWatch atomic.Int64 // when the threat checks ran, Unix seconds (exploited.go)
+	watching  atomic.Bool
 	active    map[int64]string // target id -> domain, scans in flight
 	stops     map[int64]context.CancelCauseFunc
 	stopReq   map[int64]error // a stop asked for before the scan registered its cancel func
@@ -331,7 +335,11 @@ func (e *Engine) scan(ctx context.Context, t *Target) {
 		defer func() {
 			if r := recover(); r != nil {
 				scanErr = fmt.Errorf("internal error: %v", r)
-				e.log.Error("panic during scan (daemon continues)", "domain", t.Domain, "panic", fmt.Sprint(r))
+				stack := string(debug.Stack())
+				if p, ok := r.(workerPanic); ok {
+					stack = p.Stack // where the worker crashed, not where the scan waited for it
+				}
+				e.log.Error("panic during scan (daemon continues)", "domain", t.Domain, "panic", fmt.Sprint(r), "stack", stack)
 			}
 		}()
 		scanErr = sc.scanTarget(tctx, t)
@@ -414,6 +422,7 @@ func (e *Engine) housekeeping(ctx context.Context) {
 		}
 	}
 	e.expireAcceptances()
+	e.maybeWatchThreats(ctx)
 	e.maybeDigest(ctx)
 	e.maybeBackup()
 	e.maybeHealthCheck(ctx)
@@ -498,6 +507,9 @@ func (e *Engine) SendDigest(ctx context.Context, period time.Duration) error {
 	since := time.Now().Add(-period)
 	rep, err := BuildReport(e.store, "", since, 0)
 	if err != nil {
+		return err
+	}
+	if rep.Attention, err = e.Attention(); err != nil {
 		return err
 	}
 	subject, plain, htmlBody := renderDigest(rep, cfg)

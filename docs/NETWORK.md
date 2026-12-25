@@ -67,6 +67,7 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `www.virustotal.com` | Subdomains | Off; needs a key | `virustotal_enabled` + key |
 | `api.github.com` | Code search for your domain | Off; needs a token | `github_enabled` + token (Threat intelligence) |
 | `haveibeenpwned.com` | Breached accounts at your domain | Off; needs a paid key | `hibp_enabled` + key (Threat intelligence) |
+| `cavalier.hudsonrock.com` | Whether logins for your domain were stolen by malware (the domain name is sent) | Off | `hudsonrock_enabled` (Threat intelligence) |
 | `registry.npmjs.org`, `pypi.org` | Dependency confusion: does each package name exist | Off; also needs active checks | `dependency_confusion` (Threat intelligence) |
 
 **Downloaded feeds.** Nothing about your domains is sent; each file is fetched at most once per refresh period, at the start of a scan.
@@ -76,16 +77,21 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `www.cisa.gov` | Known Exploited Vulnerabilities | Daily | `kev_enabled` |
 | `check.torproject.org` | Tor exit nodes | Every 6 hours | `tor_exit_enabled` |
 | `raw.githubusercontent.com` | can-i-take-over-xyz takeover fingerprints | Weekly | `takeover_feed_enabled` |
+| `feodotracker.abuse.ch` | Feodo Tracker: botnet control servers | Every 6 hours | `feodo_enabled` |
+| `www.spamhaus.org` | Spamhaus DROP: criminal networks | Daily | `drop_enabled` |
+| `raw.githubusercontent.com` | IPsum: addresses on several blacklists | Daily | `ipsum_enabled` |
+| `www.ransomlook.io` | RansomLook: ransomware leak-site posts of the last 90 days; also between scans while suppliers are on the watch list (their names are never sent) | Every 12 hours | `ransomware_enabled` |
+| `raw.githubusercontent.com` | OpenPhish community feed: phishing pages | Every 12 hours | `openphish_enabled` (off by default) |
 | `ip-ranges.amazonaws.com`, `www.gstatic.com` | AWS and Google Cloud IP ranges | Daily | `cloud_ranges_enabled` |
 | `api.cloudflare.com`, `api.fastly.com`, `docs.oracle.com`, `api.github.com` | Cloudflare, Fastly, Oracle Cloud and GitHub IP ranges | Weekly | `cloud_ranges_enabled` |
 
-All of these are on by default.
+All of these are on by default, except OpenPhish.
 
-**Links people click.** Finding and asset pages show evidence links to `www.shodan.io`, `search.censys.io`, `www.virustotal.com`, `nvd.nist.gov`, `crt.sh`, `www.ssllabs.com`, `rdap.org`, `urlscan.io`, `dns.google`, `mxtoolbox.com`, `securityheaders.com`, `github.com`, `haveibeenpwned.com`, `www.npmjs.com` and `pypi.org`. The agent never fetches these itself; the browser of whoever clicks does.
+**Links people click.** Finding and asset pages show evidence links to `www.shodan.io`, `search.censys.io`, `www.virustotal.com`, `nvd.nist.gov`, `crt.sh`, `www.ssllabs.com`, `rdap.org`, `urlscan.io`, `dns.google`, `mxtoolbox.com`, `securityheaders.com`, `github.com`, `haveibeenpwned.com`, `www.npmjs.com`, `pypi.org`, `www.abuseipdb.com`, `www.cisa.gov`, `feodotracker.abuse.ch`, `check.spamhaus.org`, `www.ransomlook.io` and `www.hudsonrock.com`. The agent never fetches these itself; the browser of whoever clicks does.
 
 ## Active checks of your hosts
 
-Off by default (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443 it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
+Off by default (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443, port 53 of your own nameservers and port 25 of your own mail servers, it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
 
 | Destination | Protocol and port | What for | Controlled by |
 |---|---|---|---|
@@ -94,6 +100,7 @@ Off by default (**Settings → Active checks → Run active checks during scans*
 | Your hosts' addresses | TCP 21, 2375, 5000, 5601, 5984, 6379, 6443, 8123, 8500, 8983, 9090, 9200, 10250, 10255, 11211, 27017, where exposure data reports them open | Whether FTP, Docker, Docker registry, Kibana, CouchDB, Redis, Kubernetes, ClickHouse, Consul, Solr, Prometheus, Elasticsearch, kubelet, Memcached or MongoDB answer without a password | `active_services` |
 | Your hosts' addresses | UDP 53, where exposure data reports 53 open | Open resolver test (one recursive question for `example.com`) | `active_services` |
 | Your domain's own nameservers (those on your networks) | TCP 53 | Zone transfer (AXFR) test | `active_services` |
+| Your domain's own mail servers (MX hosts on your networks) | TCP 25 | Whether they offer encryption (STARTTLS), and their certificate. No message is offered | `active_services` |
 | Your web services found above | Their own TCP ports | Weak TLS ciphers, NTLM details, CDN origin bypass | `active_services` (origin bypass also needs `cloud_ranges_enabled`) |
 | Your hosts' addresses | UDP 161 | SNMP with the default communities `public` and `private` | `active_snmp` (off by default, even with active checks on) |
 | `*.s3.amazonaws.com`, `storage.googleapis.com`, `*.digitaloceanspaces.com`, `*.aliyuncs.com`, `*.blob.core.windows.net`, `firebasestorage.googleapis.com`, `*.firebaseio.com` | HTTPS, TCP 443 | Whether storage your DNS names or pages point to is public or missing | `active_buckets` |

@@ -10,6 +10,7 @@ package main
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -108,12 +109,31 @@ func FuzzCymruAndEmailPolicy(f *testing.F) {
 	f.Add("13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11")
 	f.Add("v=spf1 include:_spf.google.com ~all")
 	f.Add("v=DMARC1; p=none; rua=mailto:a@b.c")
+	f.Add("v=DMARC1;p=reject;rua=mailto:x@reports.example!10m,https://a;ruf=mailto:@")
+	f.Add(`<script src="https://cdn.test/jquery@3.4.1/dist/jquery.min.js"></script>/*! jQuery v3.4.1`)
+	f.Add("250-mail.test\r\n250-SIZE 1\r\n250 STARTTLS\r\n")
+	f.Add("Apache/2.2.15 (CentOS) OpenSSL/1.0.1e PHP/5.3.3")
 	f.Fuzz(func(t *testing.T, s string) {
 		if asn, prefix, _, err := parseCymruOrigin(s); err == nil && (asn < 0 || strings.Contains(prefix, "|")) {
 			t.Fatalf("bad parse: %d %q", asn, prefix)
 		}
 		_ = spfIssues([]string{s})
 		_ = dmarcIssues([]string{s})
+		for _, d := range reportDomains(s) {
+			if d == "" || strings.ContainsAny(d, " /@:") {
+				t.Fatalf("report domain %q", d)
+			}
+		}
+		_ = vulnerableJS(append(jsInPage([]byte(s)), jsInScript([]byte(s), "x")...))
+		if u, ok := jsFromURL(s); ok && (u.Slug == "" || u.Version == "") {
+			t.Fatalf("empty library from %q", s)
+		}
+		_, _, _ = smtpReply(bufio.NewReader(strings.NewReader(s)))
+		for _, o := range outdatedSoftware(time.Now(), s, s) {
+			if o.Product == "" || o.Detail == "" {
+				t.Fatalf("empty product from %q", s)
+			}
+		}
 		_ = cpeName(s)
 		_ = Hint(s)
 		_ = truncate(s, 5)
@@ -335,6 +355,59 @@ func FuzzBrowserCommand(f *testing.F) {
 		u, perr := url.Parse(cmd.Args[len(cmd.Args)-1])
 		if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			t.Fatalf("%q reached the browser as %q", raw, cmd.Args[len(cmd.Args)-1])
+		}
+	})
+}
+
+func FuzzThreatFeeds(f *testing.F) {
+	for _, b := range threatFixtures() {
+		f.Add(b)
+	}
+	f.Add([]byte("hxxps://a[.]test/x"))
+	f.Add([]byte("Acme Ltd, acme.example\n\"The Group\";x\nhttps://b.example/\n"))
+	f.Add([]byte(`{"employees":1,"users":"2","stealerFamilies":{"x":1},"data":{"employees_urls":[{"occurrence":1,"url":"https://a.example.test"}]}}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		_, _ = parseIPsum(b)
+		_, _ = parseFeodo(b)
+		if l, err := parseDROP(b); err == nil && len(l) < 50 {
+			t.Fatal("short DROP list accepted")
+		}
+		if m, err := parsePhish(b); err == nil {
+			for h, u := range m {
+				if cleanHost(h) != h || strings.ContainsAny(u, "?\n") {
+					t.Fatalf("phishing entry %q %q", h, u)
+				}
+			}
+		}
+		if l, err := parseRansomLook(b); err == nil {
+			for _, c := range l {
+				if c.Victim == "" || c.Group == "" || c.Date == "" || strings.ContainsAny(c.Victim+c.Group, "\n\r\x00") {
+					t.Fatalf("claim %+v", c)
+				}
+				_ = matchClaim(c, "example.test", []string{"example"})
+			}
+		}
+		if r, err := parseStealers(b, "example.test"); err == nil {
+			_, _ = r.finding("example.test")
+			for _, s := range r.Sites {
+				if !underDomain(s, "example.test") {
+					t.Fatalf("site %q", s)
+				}
+			}
+		}
+		sups, _ := parseSuppliers(string(b))
+		for i, sp := range sups {
+			sups[i].ID = int64(i + 1)
+			if sp.Name == "" || strings.ContainsAny(sp.Name, "\n\r\x00") || sp.Domain != "" && cleanHost(sp.Domain) != sp.Domain {
+				t.Fatalf("supplier %+v", sp)
+			}
+		}
+		_ = matchSuppliers(sups, []RansomClaim{{Group: "g", Victim: "Acme", Domains: []string{"acme.example"}}}, "")
+		if ind, ok := parseIndicator(string(b)); ok {
+			if ind.Value == "" || (ind.Type == "domain" || ind.Type == "ip") && cleanHost(ind.Value) != ind.Value {
+				t.Fatalf("indicator %+v", ind)
+			}
+			_ = hasMention(strings.ToLower(string(b)), strings.ToLower(ind.Value))
 		}
 	})
 }

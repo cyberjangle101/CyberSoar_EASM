@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"github.com/miekg/dns"
 	"net"
@@ -34,7 +35,7 @@ func TestLab(t *testing.T) {
 	d := h.dns
 	for _, rr := range []string{
 		"acme-corp.test. 60 IN A 203.0.113.10",
-		`acme-corp.test. 60 IN TXT "v=spf1 include:_spf.acme-corp.test ~all"`,
+		`acme-corp.test. 60 IN TXT "v=spf1 include:_spf.acme-corp.test include:_spf.lapsed-mailer.test ~all"`,
 		"acme-corp.test. 60 IN MX 10 mail.acme-corp.test.",
 		"acme-corp.test. 60 IN NS ns1.acme-corp.test.",
 		"www.acme-corp.test. 60 IN A 203.0.113.10",
@@ -45,6 +46,7 @@ func TestLab(t *testing.T) {
 		"intranet.acme-corp.test. 60 IN A 10.0.0.5",
 		"staging.acme-corp.test. 60 IN CNAME acme-staging.herokuapp.com.",
 		"old-shop.acme-corp.test. 60 IN CNAME shop-legacy.example.net.",
+		"k2._domainkey.acme-corp.test. 60 IN CNAME dkim.old-newsletter.test.",
 		`_dmarc.acme-corp.test. 60 IN TXT "v=DMARC1; p=none"`,
 	} {
 		d.add(t, rr)
@@ -93,6 +95,12 @@ func TestLab(t *testing.T) {
 	h.src.addTHC("files.initech.test", "unrelated.example.test")
 	h.src.addArchived("https://www.initech.test/.env", "https://www.initech.test/backup/db.sql.gz", "https://www.initech.test/about.html")
 
+	// Threat lists, switched on in Settings by uat\sources.ps1: files.initech.test points at a listed
+	// botnet server, and the ransomware list has a claim about "Initech Corp.".
+	fs := newFeedServer(t)
+	fs.body[feedFeodo] = []byte(`[{"ip_address":"203.0.113.51","port":443,"status":"online","last_online":"2026-12-24","malware":"Emotet"}]`)
+	h.eng.feeds.urls = fs.urls()
+
 	// "Confirm via active scan" reaches the lab's made-up internet hosts through local
 	// listeners: vpn's SMB port answers (no banner, like real SMB), its RDP port is
 	// closed, and dev's SSH port sends a banner. Nothing outside this machine is contacted.
@@ -110,6 +118,12 @@ func TestLab(t *testing.T) {
 		var nd net.Dialer
 		return nd.DialContext(ctx, "tcp", addr)
 	}
+
+	// Active checks reach the lab only: acme-corp.test's mail server encrypts, but with TLS 1.0.
+	l := &webLab{t: t, h: h, ca: newTestCA(t), routes: map[string]string{}}
+	old := l.ca.leaf(t, -time.Hour, 90*24*time.Hour, "mail.acme-corp.test")
+	l.smtpLab("203.0.113.11", []string{"STARTTLS"}, &old, tls.VersionTLS10)
+	l.setProber()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:18100")
 	if err != nil {

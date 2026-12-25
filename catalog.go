@@ -65,6 +65,24 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "The public web archive kept copies of files from your hosts that often hold secrets or personal data: configuration and .env files, database dumps, backups, logs, admin pages, spreadsheets or documents. Anyone can download the archived copy, even after the file was removed from your site, and attackers search the archive for exactly these.",
 		Solution: "Open each archived copy and see what it held. If it contains passwords, keys or tokens, change them. If it is still on your site, remove it or protect it. To have copies taken out of the archive, ask the Internet Archive (info@archive.org) as the site owner. Accept the risk for files that are meant to be public, such as published reports.",
 	},
+	"listed-malicious": {
+		Title:    "Your name or address is on a list of criminal infrastructure",
+		Source:   "Threat lists downloaded and matched on this machine: Feodo Tracker (botnet control servers), Spamhaus DROP (criminal networks) and OpenPhish (phishing pages)",
+		Risk:     "These lists hold confirmed abuse. Either a server of yours was broken into and is used to control malware or host phishing, or one of your names points at an address that criminals now use. Visitors may be attacked under your name, and other organisations block listed addresses.",
+		Solution: "Find out who runs the address. If it is your server, treat it as compromised: isolate it, keep its disk and logs, and rebuild it. If it is not, remove the DNS record that points there. For a phishing page, take it down and look for how it was put there. Then ask the list to remove the entry.",
+	},
+	"ransomware-claim": {
+		Title:    "A ransomware group claims to have attacked you",
+		Source:   "RansomLook (posts on ransomware leak sites), downloaded and matched on this machine",
+		Risk:     "Ransomware groups list organisations they say they stole data from, usually days before publishing it. A real claim means someone had access to your network, and that customers, regulators and journalists may contact you soon.",
+		Solution: "First check that the post is about your organisation and not one with a similar name. If it may be real, start your incident response: look for signs of intrusion and large outgoing transfers, preserve logs, and involve your legal, data-protection and insurance contacts. Do not contact the group or download the data yourself. If it is not about you, accept the risk with a note.",
+	},
+	"infostealer-exposure": {
+		Title:    "Logins for your domain were stolen by malware",
+		Source:   "Hudson Rock (free infostealer lookup)",
+		Risk:     "Password-stealing malware on someone's computer copied saved passwords and session cookies, including logins for your domain. Criminals trade these, and a stolen session cookie can get past two-factor sign-in. Many ransomware attacks start this way.",
+		Solution: "For staff logins: reset the passwords and end every open session of the people affected, check the sign-in logs of the listed sites, and have the infected computer cleaned, including private ones used for work. Require phishing-resistant two-factor sign-in. For customers' logins: consider forced resets. Hudson Rock can name the accounts once you have shown that you own the domain.",
+	},
 	"repo-exposure": {
 		Title:    "Public code mentions your domain next to secret-like words",
 		Source:   "GitHub code search",
@@ -169,6 +187,24 @@ var findingCatalog = map[string]FindingInfo{
 		Source:   "Active check: a request with a made-up Origin header, looking at the Access-Control-Allow-* response headers",
 		Risk:     "The server tells browsers that any site may read its responses on behalf of the visitor, cookies included. A malicious page a signed-in user visits can then read their data from this service.",
 		Solution: "Compare the Origin header against an allow-list of your own sites instead of echoing it back, and only send Access-Control-Allow-Credentials: true for those origins.",
+	},
+	"vulnerable-js-library": {
+		Title:    "Web page uses a JavaScript library with a known hole",
+		Source:   "Active check: script addresses on the home page and the banners in the site's own scripts",
+		Risk:     "Attackers look for pages with these versions. Where the page passes visitor input to the affected function, they can run their own script in a visitor's browser, steal the session or change what the page shows.",
+		Solution: "Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.",
+	},
+	"mail-server-tls": {
+		Title:    "Mail server encryption is missing, out of date or its certificate fails",
+		Source:   "Active check: a STARTTLS handshake on port 25 of your own mail servers",
+		Risk:     "Without encryption, mail sent to you can be read or changed on the way. With a certificate that fails checks, senders cannot tell your server from an impostor, and those that enforce MTA-STS do not deliver.",
+		Solution: "Turn on STARTTLS with TLS 1.2 or later, and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.",
+	},
+	"outdated-software": {
+		Title:    "Web server runs software that is no longer supported",
+		Source:   "Active check: the Server and X-Powered-By response headers",
+		Risk:     "The vendor no longer fixes security holes in this version, so every one found since stays open, and the server tells attackers which version to look up.",
+		Solution: "Upgrade to a supported version. If a hosting provider or extended-support contract still patches it, accept the risk with that reason. Hiding the header does not fix the software.",
 	},
 	"debug-mode-enabled": {
 		Title:    "Application runs in debug mode or announces exact versions",
@@ -449,6 +485,42 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "A neutral policy tells receivers not to judge unlisted senders, so spoofed mail is not penalised.",
 		Solution: "Change ?all to -all (reject) or ~all (soft fail) once your sender list is complete.",
 	},
+	"email-auth/spf-takeover": {
+		Title:    "SPF trusts a domain anyone can register",
+		Source:   "DNS resolvers (the SPF record and every record it includes), then DNS and RDAP for each outside domain",
+		Risk:     "SPF accepts mail from whatever servers the included domain lists. Whoever registers the lapsed domain can list their own, and then send mail as you that passes SPF, and with it DMARC.",
+		Solution: "Remove the term that names the lapsed domain from the SPF record. It usually belongs to a mail service you no longer use.",
+	},
+	"email-auth/spf-broken-include": {
+		Title:    "SPF includes a name with no SPF record",
+		Source:   "DNS resolvers (the SPF record and every record it includes)",
+		Risk:     "Receivers treat the whole SPF check as an error when they reach the broken term. Genuine mail can be refused or marked as spam, and SPF no longer tells it apart from forged mail.",
+		Solution: "Correct the include: or redirect= name with your mail provider's documentation, or remove it if you no longer use that service.",
+	},
+	"email-auth/dmarc-invalid": {
+		Title:    "DMARC record is not valid",
+		Source:   "DNS resolvers (TXT at _dmarc.<domain>)",
+		Risk:     "Receivers ignore a DMARC record they cannot use, so the domain is as open to spoofing as if it had none, while looking protected.",
+		Solution: "Publish exactly one TXT record at _dmarc.<domain>, starting v=DMARC1; and followed by p=none, p=quarantine or p=reject.",
+	},
+	"email-auth/dmarc-report-takeover": {
+		Title:    "DMARC reports go to a domain anyone can register",
+		Source:   "DNS resolvers (rua= and ruf= in the DMARC record), then DNS and RDAP for each outside domain",
+		Risk:     "The reports show which servers and services send mail as you, and failure reports can hold parts of messages. Whoever registers the domain receives them, and you lose sight of abuse of your domain.",
+		Solution: "Change rua= and ruf= to an address you control or to your current DMARC reporting service.",
+	},
+	"email-auth/dmarc-reports-refused": {
+		Title:    "DMARC reports are not accepted by their destination",
+		Source:   "DNS resolvers (TXT at <domain>._report._dmarc.<report domain>)",
+		Risk:     "Mail receivers check that another organisation agreed to take your reports. Without that record most send nothing, so you do not see who sends mail as your domain.",
+		Solution: "Ask the reporting service to authorise your domain, or publish v=DMARC1 at the name shown if you run the receiving domain. Or use an address on your own domain.",
+	},
+	"email-auth/dkim-takeover": {
+		Title:    "DKIM key depends on a domain anyone can register",
+		Source:   "DNS resolvers (the CNAME at common DKIM selector names), then DNS and RDAP for the domain it points at",
+		Risk:     "Receivers trust mail signed with the key found through this alias. Whoever registers the lapsed domain chooses that key, so they can send mail as you that passes DKIM and DMARC.",
+		Solution: "Delete the DKIM alias from your DNS. It usually belongs to a mail service you no longer use.",
+	},
 	"email-auth/no-dmarc": {
 		Title:    "No DMARC record",
 		Source:   "DNS resolvers (TXT at _dmarc.<domain>)",
@@ -479,9 +551,9 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"ip-flagged": {
 		Title:  "Address flagged as compromised or malicious",
-		Source: "Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days",
+		Source: "Exposure intelligence (tags on Shodan InternetDB / Shodan) and SANS Internet Storm Center: attack reports from many sensors, or a compromised-host feed listing, in the last 30 days; and IPsum, which lists addresses on three or more public blacklists",
 		Risk: "Shodan tags this IP as compromised, running malware or carrying a known backdoor, or SANS ISC has recently seen it attacking " +
-			"other systems. It may be hosting attacker tooling or be part of a botnet. SANS ISC alone shows attacking traffic, not how it started, so it is rated Medium.",
+			"other systems, or several public blacklists name it. It may be hosting attacker tooling or be part of a botnet. SANS ISC and blacklists show unwanted traffic, not how it started, so on their own they are rated Medium.",
 		Solution: "Check what this address sends out and whether it is still yours (cloud addresses change hands). Treat the host as potentially compromised: isolate it, investigate, and rebuild from a known-good image if confirmed.",
 	},
 	"eol-software": {

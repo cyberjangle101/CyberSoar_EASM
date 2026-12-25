@@ -16,6 +16,9 @@ A token acts with its own role, and never more than its owner's current role. Ea
 | `GET /findings` | Findings, worst first | `target`, `status` (`open`, `ack`, `resolved`, `all`), `severity` (lowest to include) |
 | `GET /assets` | The inventory | `target`, `q`, `limit` |
 | `GET /events` | The change log | `target`, `type`, `severity`, `days`, `limit`, `offset` |
+| `GET /threats` | Threat intelligence: open threat findings, exploited vulnerabilities on your assets, newly exploited ones, ransomware claims and the state of each list | |
+| `GET /suppliers` | The supplier watch list, with the ransomware claims about each and whether they were reviewed | |
+| `GET /threats/lookup` | What the downloaded lists and your inventory say about one indicator. `listed: false` does not prove it is harmless; `not_checked` names lists that were not available | `indicator`: an IP address, domain, web address, CVE number or name |
 | `GET /report` | The report as JSON | `target`, `days` |
 | `GET /export/sarif`, `GET /export/stix` | Findings as SARIF 2.1.0 or STIX 2.1 | as for `/findings` |
 

@@ -155,6 +155,17 @@ func TestNetworkServiceChecks(t *testing.T) {
 			}
 		}
 	})
+	// Memcached, whose long answer arrives in pieces, and a kubelet's read-only port.
+	owned("cache.example.test", "203.0.113.79", 10255, 11211)
+	l.tcpService("203.0.113.79", 11211, func(c net.Conn) {
+		_, _ = bufio.NewReader(c).ReadString('\n')
+		_, _ = fmt.Fprint(c, "STAT pid 1\r\nSTAT uptime 5\r\n")
+		time.Sleep(100 * time.Millisecond)
+		_, _ = fmt.Fprint(c, "STAT version 1.6.21\r\nEND\r\n")
+	})
+	l.serve("203.0.113.79", 10255, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"kind":"PodList","apiVersion":"v1","items":[]}`)
+	}), nil, 0)
 	// The same address answers SNMP with the default community.
 	l.udpService("203.0.113.70", 161, func(req []byte) []byte {
 		if !strings.Contains(string(req), "public") {
@@ -262,6 +273,8 @@ func TestNetworkServiceChecks(t *testing.T) {
 		{"unauthenticated-datastore", "MongoDB", "high", "lists its databases"},
 		{"unauthenticated-datastore", "Docker API", "high", "24.0.7"},
 		{"unauthenticated-datastore", "FTP", "high", "anonymous"},
+		{"unauthenticated-datastore", "Memcached", "high", "stats"},
+		{"unauthenticated-datastore", "kubelet", "high", "pods"},
 		{"dns-zone-transfer", "ns1.example.test", "high", "4 records"},
 		{"dns-open-resolver", "dns.example.test", "medium", "example.com"},
 		{"snmp-default-creds", "data.example.test", "high", "Cisco IOS"},

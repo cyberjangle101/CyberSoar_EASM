@@ -113,6 +113,12 @@ type Settings struct {
 	TorExitEnabled      bool // Tor Project exit-node list (download)
 	CloudRangesEnabled  bool // cloud and CDN providers' published IP ranges (downloads)
 	TakeoverFeedEnabled bool // can-i-take-over-xyz takeover fingerprints (download)
+	FeodoEnabled        bool // Feodo Tracker command-and-control servers (download)
+	DROPEnabled         bool // Spamhaus DROP criminal networks (download)
+	IPsumEnabled        bool // IPsum blacklist counts (download)
+	RansomwareEnabled   bool // RansomLook leak-site posts (download)
+	OpenPhishEnabled    bool // OpenPhish phishing pages (download; non-commercial terms, off by default)
+	HudsonRockEnabled   bool // Hudson Rock infostealer lookups (sends the domain, off by default)
 	ShodanEnabled       bool
 	ShodanDomainLookup  bool
 	CensysEnabled       bool
@@ -222,6 +228,10 @@ func DefaultSettings() Settings {
 		TorExitEnabled:      true,
 		CloudRangesEnabled:  true,
 		TakeoverFeedEnabled: true,
+		FeodoEnabled:        true,
+		DROPEnabled:         true,
+		IPsumEnabled:        true,
+		RansomwareEnabled:   true,
 		EnrichMaxIPs:        250,
 
 		ActivePaths:          true,
@@ -496,6 +506,7 @@ func (s Settings) RuntimeWith(sec Secrets) *Config {
 	in := &c.Intel
 	in.InternetDB, in.RDAP = s.InternetDBEnabled, s.RDAPEnabled
 	in.ISC, in.EPSS, in.KEV, in.TorExits, in.Cloud, in.Takeover = s.ISCEnabled, s.EPSSEnabled, s.KEVEnabled, s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled
+	in.Feodo, in.DROP, in.IPsum, in.OpenPhish, in.Ransomware, in.HudsonRock = s.FeodoEnabled, s.DROPEnabled, s.IPsumEnabled, s.OpenPhishEnabled, s.RansomwareEnabled, s.HudsonRockEnabled
 	if s.DNSOverHTTPS {
 		c.DNS.DoHFallback = dohFallbacks
 	}

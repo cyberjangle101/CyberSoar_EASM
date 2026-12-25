@@ -86,7 +86,7 @@ func renderRules() string {
 	w("* **Passive checks** read public DNS, registration data (RDAP) and public sources. They send nothing to the organisation's own servers.\n")
 	w("* **Active checks** connect to the organisation's own web servers and are off unless switched on (Settings → Active checks, or the first-scan option when a domain is added). They use read-only `GET` requests and TLS handshakes, follow no redirects, connect only to public routable addresses, and by default only to addresses inside the domain's expected ownership. Exposed-file and login-portal path checks need the separate *exposed files* option.\n")
 	w("* **Third-party intelligence** (Shodan InternetDB, Shodan, Censys) is often stale. Its findings are *Unconfirmed* until a second, independent source agrees: Censys, the agent's own active check, SANS ISC attack reports (for flagged addresses), or an analyst. InternetDB and the Shodan API count as one source. Unconfirmed findings are listed but not alerted, counted or reported.\n")
-	w("* **Threat intelligence** (look-alike domains, public code, leaked accounts) looks outside the organisation's own attack surface: other people's domains, public code and breaches. It is noisier and serves a threat-intelligence team rather than exposure management, so each check is off unless switched on (Settings → Threat intelligence). Switching one off closes its open findings; accepted risks are kept.\n")
+	w("* **Threat intelligence** (look-alike domains, public code, leaked accounts, stolen logins) looks outside the organisation's own attack surface: other people's domains, public code and breaches. It is noisier and serves a threat-intelligence team rather than exposure management, so each check is off unless switched on (Settings → Threat intelligence). Switching one off closes its open findings; accepted risks are kept.\n")
 	w("* **Resolution.** A finding resolves automatically only when a later scan actually re-checked the thing it is about and found it fixed; an outage or unreachable server never closes a finding.\n")
 	w("* **Severity** is High, Medium, Low or Info; analysts can override it per finding with a reason.\n\n")
 
@@ -143,6 +143,30 @@ func renderRules() string {
 	w("| Path | Severity | What it exposes |\n|---|---|---|\n")
 	for _, p := range sensitivePaths {
 		w("| `%s` | %s | %s |\n", p.Path, titleCase(p.Severity), cell(p.Why))
+	}
+	w("\n")
+
+	w("### Unsupported server software (EASM-WEB-014)\n\nReported from the day after the date.\n\n| Product | Version | Support ends |\n|---|---|---|\n")
+	for _, e := range supportEnds {
+		v := e.Branch
+		if e.Note != "" {
+			v += " (" + e.Note + ")"
+		}
+		w("| %s | %s | %s |\n", e.Product, v, e.Until)
+	}
+	w("\n")
+
+	w("### Vulnerable JavaScript libraries (EASM-WEB-015)\n\n| Library | Versions | Severity | Hole |\n|---|---|---|---|\n")
+	for _, l := range jsLibraries {
+		for _, v := range jsVulns {
+			if v.Slug == l.Slug {
+				r := "before " + v.Below
+				if v.From != "" {
+					r = v.From + " up to, not including, " + v.Below
+				}
+				w("| %s | %s | %s | %s: %s |\n", l.Name, r, v.Severity, v.CVE, v.What)
+			}
+		}
 	}
 	w("\n")
 
@@ -243,7 +267,7 @@ func renderRules() string {
 	}
 	w("\n")
 
-	w("### DKIM selectors tried (EASM-MAIL-012)\n\n`%s`\n\n", strings.Join(commonSelectors, "`, `"))
+	w("### DKIM selectors tried (EASM-MAIL-012, EASM-MAIL-024)\n\n`%s`\n\n", strings.Join(commonSelectors, "`, `"))
 
 	w("### Look-alike techniques (EASM-BRAND-001)\n\n")
 	w("Variations are generated locally and only looked up in DNS:\n\n")

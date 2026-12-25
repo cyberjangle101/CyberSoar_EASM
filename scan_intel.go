@@ -21,6 +21,8 @@ type intelData struct {
 	domainOK  bool        // the registration data is current
 	enabled   bool
 	epss      map[string]float64  // CVE -> FIRST EPSS probability, for the CVEs seen in this scan
+	ipsumOn   bool                // the IPsum blacklist is switched on
+	ipsum     bool                // and a current copy was in use for this scan
 	torLoaded bool                // a current Tor exit list was in use for this scan
 	banners   map[string][]string // address -> Server and X-Powered-By headers the agent's own web check saw (scan_active.go)
 }
@@ -37,7 +39,10 @@ func (d *intelData) reliableFor(kind, key string, dnsClean bool) bool {
 	if kind == "tor-exit" {
 		return d.torLoaded // a current exit list was checked this scan
 	}
-	if len(d.active) == 0 {
+	if kind == "ip-flagged" && d.ipsumOn && !d.ipsum {
+		return false // the blacklist that may have raised it could not be read
+	}
+	if len(d.active) == 0 && (kind != "ip-flagged" || !d.ipsum) {
 		return false
 	}
 	ip := findingIP(key)
@@ -82,7 +87,8 @@ func (s *Scanner) gatherIntel(ctx context.Context, t *Target, hosts []string, re
 		at := s.feeds.Loaded(feedTor)
 		d.torLoaded = !at.IsZero() && time.Since(at) < 2*feedRefresh[feedTor]
 	}
-	d.enabled = len(d.active) > 0 || in.RDAP || d.torLoaded
+	d.ipsumOn, d.ipsum = in.IPsum, in.IPsum && s.feeds.threatFeedCurrent(feedIPsum)
+	d.enabled = len(d.active) > 0 || in.RDAP || d.torLoaded || d.ipsum
 	if !d.enabled {
 		return d
 	}
@@ -278,6 +284,10 @@ func (s *Scanner) applyIntel(tx *Tx, t *Target, d *intelData, asns map[string]*A
 			}
 		}
 
+		if d.ipsum && s.feeds.Blacklisted(ip) {
+			flagBy["IPsum"] = true
+		}
+
 		// Third-party or CDN edge addresses are not this entity's responsibility: Shodan's
 		// tag, or the address lies in a CDN's published ranges (Cloudflare, Fastly,
 		// CloudFront, GitHub Pages), which catches the edges Shodan does not tag.
@@ -347,7 +357,10 @@ func (s *Scanner) applyIntel(tx *Tx, t *Target, d *intelData, asns map[string]*A
 			if flagBy["SANS ISC"] {
 				why = append(why, "appears in attack reports: "+iscNote)
 			}
-			// SANS ISC alone shows the address attacking sensors, not that it was compromised.
+			if flagBy["IPsum"] {
+				why = append(why, "is on three or more public blacklists (IPsum)")
+			}
+			// SANS ISC and blacklists show the address misbehaving, not that it was compromised.
 			sev := "high"
 			if !flagBy["Shodan tags"] {
 				sev = "medium"

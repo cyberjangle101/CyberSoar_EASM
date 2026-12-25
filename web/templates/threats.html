@@ -1,0 +1,84 @@
+{{define "content"}}
+<div class="head"><div><h1>Threat intelligence</h1>
+<p class="muted">What criminals are doing, matched with what you own. The lists are downloaded and compared on this machine, so looking something up here sends it to nobody.</p></div></div>
+
+<section class="card">
+  <h2>Look something up</h2>
+  <form method="get" action="/threats" class="bulkrow">
+    <label class="grow">IP address, domain, web address, CVE or organisation <input type="search" name="q" value="{{.Q}}" maxlength="300" placeholder="203.0.113.7, example.com, CVE-2024-3400, a supplier's name"></label>
+    <button class="btn primary" type="submit">Look up</button>
+  </form>
+  {{if .BadQ}}<p class="flash warn" role="status">That is not an address, a domain, a CVE number or a name of at least three characters.</p>{{end}}
+  {{with .A}}
+  <h3><span class="mono">{{.Indicator}}</span> {{if .Listed}}<span class="badge sev-high">{{if eq .Type "cve"}}EXPLOITED{{else}}LISTED{{end}}</span>{{else if .Hits}}<span class="badge info">INFORMATION FOUND</span>{{else}}<span class="badge">NOT LISTED</span>{{end}}</h3>
+  {{if .Hits}}<ul>{{range .Hits}}<li><strong>{{.List}}</strong>: {{.Detail}}.</li>{{end}}</ul>
+  {{else}}<p>None of the lists checked here names it. That does not prove it is harmless.</p>{{end}}
+  {{if .NotChecked}}<p class="muted small">Not checked, because the list is switched off or not downloaded yet: {{join .NotChecked ", "}}.</p>{{end}}
+  {{if .Findings}}<h4>Your findings about it</h4><ul>{{range .Findings}}{{$i := finfo .}}<li><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span> <a href="/findings/{{.ID}}/evidence">{{$i.Title}}</a> <span class="mono small">{{.Host}}</span></li>{{end}}</ul>{{end}}
+  {{if .Assets}}<h4>Your assets that involve it</h4><ul>{{range .Assets}}<li><span class="badge type-{{.Type}}">{{.Type}}</span> <a class="mono" href="{{href "/assets/view" (printf "type=%s&id=%s" .Type (urlquery .Key))}}">{{.Value}}</a> <span class="muted small">{{.Root}}</span></li>{{end}}</ul>{{end}}
+  <p class="small">Read more (opens the other site, which then sees what you looked up): {{range $n, $l := .Links}}{{if $n}} · {{end}}<a href="{{$l.Href}}" target="_blank" rel="noopener noreferrer">{{$l.Label}}</a>{{end}}</p>
+  {{end}}
+</section>
+
+{{with .O}}
+<div class="stats">
+  <a class="stat {{if .Findings}}bad{{else}}good{{end}}" href="#findings"><div class="n">{{len .Findings}}</div><div class="l">Open threat findings</div></a>
+  <a class="stat {{if .Yours}}bad{{else}}good{{end}}" href="#yours"><div class="n">{{len .Yours}}</div><div class="l">Exploited vulnerabilities that may affect you</div></a>
+  <a class="stat info" href="#exploited"><div class="n">{{.NewKEVAll}}</div><div class="l">Newly exploited, last {{$.Days}} days</div></a>
+  <a class="stat purple" href="#ransomware"><div class="n">{{.ClaimsAll}}</div><div class="l">Ransomware claims worldwide, last {{$.Days}} days</div></a>
+</div>
+{{if .NothingYet}}<p class="flash warn" role="status">No list has been downloaded yet. The next scan downloads them.</p>{{end}}
+
+<section class="card" id="findings">
+  <h2>Threats that concern you</h2>
+  {{if .Findings}}<div class="scroll"><table>
+    <thead><tr><th>Severity</th><th>Finding</th><th>Host</th><th>First seen</th></tr></thead>
+    <tbody>{{range .Findings}}{{$i := finfo .}}<tr>
+      <td><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span></td>
+      <td class="prose"><a href="/findings/{{.ID}}/evidence"><strong>{{$i.Title}}</strong></a>{{if .Trust}} <span class="badge">{{trustLabel .Trust}}</span>{{end}}<div class="small muted">{{.Detail}}</div></td>
+      <td class="mono">{{.Host}}</td><td class="when">{{ts .FirstSeen}}</td>
+    </tr>{{end}}</tbody></table></div>
+  {{else}}<p>Nothing open. Your names and addresses are compared with the lists at every scan.</p>{{end}}
+</section>
+
+<section class="card" id="yours">
+  <h2>Exploited vulnerabilities that may affect you</h2>
+  <p class="muted small">In CISA&rsquo;s catalogue of vulnerabilities attackers use, and reported on one of your addresses. Exposure data guesses these from version numbers, so check before acting.</p>
+  {{if .Yours}}<div class="scroll"><table>
+    <thead><tr><th>CVE</th><th>What</th><th>Your domains</th><th>In the catalogue since</th></tr></thead>
+    <tbody>{{range .Yours}}<tr><td class="mono"><a href="/threats?q={{.CVE}}">{{.CVE}}</a></td><td class="prose">{{.Name}}{{if .Ransomware}} <span class="badge sev-high">RANSOMWARE</span>{{end}}</td>
+    <td>{{join .Domains ", "}}</td><td class="when">{{.Added}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p>None known.</p>{{end}}
+</section>
+
+<section class="card" id="exploited">
+  <h2>Newly exploited vulnerabilities</h2>
+  {{if .NewKEV}}<div class="scroll"><table>
+    <thead><tr><th>Added</th><th>CVE</th><th>What</th><th>Affects you?</th></tr></thead>
+    <tbody>{{range .NewKEV}}<tr><td class="when">{{.Added}}</td><td class="mono"><a href="/threats?q={{.CVE}}">{{.CVE}}</a></td><td class="prose">{{.Name}}{{if .Ransomware}} <span class="badge sev-high">RANSOMWARE</span>{{end}}</td>
+    <td>{{if .Domains}}<strong>{{join .Domains ", "}}</strong>{{else}}<span class="muted">Not seen</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{if gt .NewKEVAll (len .NewKEV)}}<p class="muted small">Showing the newest {{len .NewKEV}} of {{.NewKEVAll}}.</p>{{end}}
+  {{else}}<p>None in the last {{$.Days}} days, or the catalogue is not downloaded yet.</p>{{end}}
+</section>
+
+<section class="card" id="ransomware">
+  <h2>Ransomware claims</h2>
+  <p class="muted small">Who ransomware groups say they attacked. Put your suppliers on the <a href="/suppliers">watch list</a> to get an alert when one is named. Data: <a href="https://www.ransomlook.io/" target="_blank" rel="noopener noreferrer">RansomLook</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, shortened.</p>
+  {{if .Claims}}<p>Most active: {{range $n, $g := .Groups}}{{if $n}}, {{end}}<a href="/threats?q={{$g.Group | urlquery}}">{{$g.Group}}</a> ({{$g.N}}){{end}}.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Posted</th><th>Group</th><th>Claimed victim</th></tr></thead>
+    <tbody>{{range .Claims}}<tr><td class="when">{{.Date}}</td><td>{{.Group}}</td><td class="prose">{{.Victim}}</td></tr>{{end}}</tbody></table></div>
+  {{if gt .ClaimsAll (len .Claims)}}<p class="muted small">Showing the newest {{len .Claims}} of {{.ClaimsAll}}.</p>{{end}}
+  {{else}}<p>None in the last {{$.Days}} days, or the list is not downloaded yet.</p>{{end}}
+</section>
+
+<section class="card" id="lists">
+  <h2>Lists</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>List</th><th>What it holds</th><th>Entries</th><th>Downloaded</th><th>State</th></tr></thead>
+    <tbody>{{range .Lists}}<tr><td><strong>{{.Name}}</strong></td><td>{{.What}}</td><td>{{if .Fetched}}{{.Entries}}{{else}}–{{end}}</td><td class="when">{{if .Fetched}}{{ts .Fetched}}{{else}}–{{end}}</td>
+    <td>{{if not .Enabled}}<span class="muted">Off</span>{{else if .Usable}}<span class="badge good">In use</span>{{else if .Fetched}}<span class="badge sev-medium">Too old</span>{{else}}Waiting for a scan{{end}}</td></tr>{{end}}</tbody></table></div>
+  <p class="muted small">DROP data is from The Spamhaus Project, control servers from Feodo Tracker by abuse.ch.{{if $.IsAdmin}} Switch lists on or off in <a href="/settings#intel">Settings</a>.{{end}}</p>
+</section>
+{{end}}
+{{end}}

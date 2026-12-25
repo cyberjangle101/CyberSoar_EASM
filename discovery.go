@@ -12,6 +12,7 @@ import (
 	"math/rand" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- retry jitter only, not security-sensitive
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -264,8 +265,16 @@ func (d *Discoverer) Discover(ctx context.Context, root string) *Discovery {
 	for _, j := range jobs {
 		go func(j job) {
 			start := time.Now()
-			h, c, err := j.fn(ctx, root)
-			ch <- srcResult{name: j.name, hosts: h, certs: c, err: err, took: time.Since(start)}
+			res := srcResult{name: j.name}
+			defer func() {
+				if r := recover(); r != nil { // an answer the parser cannot cope with is a failed source (crashes.go)
+					d.log.Error("panic in a discovery source (daemon continues)", "source", j.name, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+					res = srcResult{name: j.name, err: errors.New("internal error while reading the answer")}
+				}
+				res.took = time.Since(start)
+				ch <- res
+			}()
+			res.hosts, res.certs, res.err = j.fn(ctx, root)
 		}(j)
 	}
 	for n := range jobs {

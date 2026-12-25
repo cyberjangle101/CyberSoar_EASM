@@ -37,19 +37,14 @@ type issue struct {
 // emailAuthIssues inspects SPF (root TXT) and DMARC (_dmarc TXT) records.
 // Callers must only invoke the relevant half when the underlying lookup succeeded.
 func spfIssues(rootTXT []string) []issue {
-	var spf string
-	for _, t := range rootTXT {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "v=spf1") {
-			spf = strings.ToLower(strings.TrimSpace(t))
-			break
-		}
-	}
-	if spf == "" {
+	recs := spfRecords(rootTXT)
+	switch n := len(recs); {
+	case n == 0:
 		return []issue{{"no-spf", "medium", "no SPF record published at the domain apex"}}
-	}
-	if n := len(spfRecords(rootTXT)); n > 1 {
+	case n > 1:
 		return []issue{{"spf-multiple", "high", fmt.Sprintf("%d SPF records are published; receivers treat that as an error and SPF fails for every message", n)}}
 	}
+	spf, ends := recs[0], false
 	var out []issue
 	for _, tok := range strings.Fields(spf) {
 		switch tok {
@@ -57,9 +52,29 @@ func spfIssues(rootTXT []string) []issue {
 			return []issue{{"spf-permissive", "high", "SPF ends in +all/all: any host may send as this domain"}}
 		case "?all":
 			return []issue{{"spf-neutral", "medium", "SPF ends in ?all (neutral): provides no enforcement"}}
+		case "-all", "~all":
+			ends = true
+		}
+		if strings.HasPrefix(tok, "redirect=") {
+			ends = true
 		}
 		if t := strings.TrimLeft(tok, "+-~?"); t == "ptr" || strings.HasPrefix(t, "ptr:") {
 			out = append(out, issue{"spf-ptr", "low", "SPF uses the ptr mechanism, which is slow, unreliable and discouraged by the SPF standard"})
+		}
+	}
+	if !ends {
+		out = append(out, issue{"spf-neutral", "medium", "SPF does not say what to do with other senders (it has no all or redirect= at the end), which receivers treat as neutral: provides no enforcement"})
+	}
+	return out
+}
+
+// dmarcRecords returns the DMARC records among the TXT values, in lower case.
+func dmarcRecords(txt []string) []string {
+	var out []string
+	for _, t := range txt {
+		t = strings.ToLower(strings.TrimSpace(t))
+		if v, _, _ := strings.Cut(t, ";"); strings.ReplaceAll(v, " ", "") == "v=dmarc1" {
+			out = append(out, t)
 		}
 	}
 	return out
@@ -67,16 +82,14 @@ func spfIssues(rootTXT []string) []issue {
 
 // dmarcIssues inspects the _dmarc TXT records and reports a missing or weak policy.
 func dmarcIssues(dmarcTXT []string) []issue {
-	var rec string
-	for _, t := range dmarcTXT {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "v=dmarc1") {
-			rec = strings.ToLower(strings.TrimSpace(t))
-			break
-		}
-	}
-	if rec == "" {
+	recs := dmarcRecords(dmarcTXT)
+	switch n := len(recs); {
+	case n == 0:
 		return []issue{{"no-dmarc", "medium", "no DMARC record at _dmarc." + "<domain>"}}
+	case n > 1:
+		return []issue{{"dmarc-invalid", "medium", fmt.Sprintf("%d DMARC records are published; receivers then ignore all of them, so <domain> has no DMARC protection", n)}}
 	}
+	rec := recs[0]
 	tags := map[string]string{}
 	for _, part := range strings.Split(rec, ";") {
 		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
@@ -85,6 +98,12 @@ func dmarcIssues(dmarcTXT []string) []issue {
 		}
 	}
 	var out []issue
+	switch p, has := tags["p"]; {
+	case !has:
+		out = append(out, issue{"dmarc-invalid", "medium", "the DMARC record has no policy (p=), so receivers ignore it or only monitor, and spoofed mail is still delivered"})
+	case p != "none" && p != "quarantine" && p != "reject":
+		out = append(out, issue{"dmarc-invalid", "medium", fmt.Sprintf("the DMARC policy p=%s is not one of none, quarantine or reject, so receivers ignore it or only monitor, and spoofed mail is still delivered", truncate(p, 40))})
+	}
 	if tags["p"] == "none" {
 		out = append(out, issue{"dmarc-p-none", "low", "DMARC policy is p=none (monitor only, spoofed mail is still delivered)"})
 	}

@@ -390,7 +390,12 @@ func TestBackupDownloadFromSettings(t *testing.T) {
 	if files["easm.db"] == nil || files["easm.key"] != nil {
 		t.Error("unexpected archive contents")
 	}
-	if left, _ := filepath.Glob(filepath.Join(e.dir, ".download-*")); len(left) != 0 {
+	// The browser has the whole file a moment before the handler returns and cleans up.
+	left := []string{""}
+	for end := time.Now().Add(5 * time.Second); len(left) != 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		left, _ = filepath.Glob(filepath.Join(e.dir, ".download-*"))
+	}
+	if len(left) != 0 {
 		t.Error("temporary download file left behind")
 	}
 	// asking for the key while it is unprotected is refused with an explanation
@@ -401,5 +406,46 @@ func TestBackupDownloadFromSettings(t *testing.T) {
 	}
 	if _, au, _ := b.get("/audit"); !strings.Contains(au, "backup.download") {
 		t.Error("download not audited")
+	}
+}
+
+func TestBackupSettingsAndBackupNow(t *testing.T) {
+	e := newWebEnv(t)
+	e.eng.dataDir = e.dir
+	b := e.browser()
+	b.setup("admin", "correct horse battery")
+	b.get("/settings") // picks up the form token
+	dir := t.TempDir()
+	form := func() url.Values { // a new one each time: post adds the sender's token to it
+		return url.Values{"enabled": {"1"}, "dir": {dir}, "every_hours": {"12"}, "keep": {"3"}}
+	}
+
+	an := e.signedIn("ann", RoleAnalyst)
+	an.get("/account") // with a valid form token, so only the role can refuse it
+	for _, p := range []string{"/settings/backup", "/settings/backup/now"} {
+		if c, body, _ := an.post(p, form()); c != 403 || strings.Contains(body, "CSRF") {
+			t.Errorf("an analyst reached %s, or was refused for another reason: %d\n%s", p, c, body)
+		}
+	}
+	if c, body, _ := b.post("/settings/backup", form()); c != 303 {
+		t.Fatalf("save: %d %s", c, body)
+	}
+	if got := e.store.LoadBackupConfig(e.dir); !got.Enabled || got.Dir != dir || got.EveryHours != 12 || got.Keep != 3 || got.IncludeKey {
+		t.Errorf("saved: %+v", got)
+	}
+	// the key goes along only when a passphrase protects it
+	b.post("/settings/backup", url.Values{"dir": {dir}, "every_hours": {"12"}, "keep": {"3"}, "include_key": {"1"}})
+	if e.store.LoadBackupConfig(e.dir).IncludeKey {
+		t.Error("an unprotected key was allowed into backups")
+	}
+	b.post("/settings/backup/now", url.Values{})
+	if l := ListBackups(dir); len(l) != 1 {
+		t.Errorf("backups written: %d", len(l))
+	}
+	_, au, _ := b.get("/audit")
+	for _, a := range []string{"backup.settings", "backup.now"} {
+		if !strings.Contains(au, a) {
+			t.Errorf("%s not audited", a)
+		}
 	}
 }

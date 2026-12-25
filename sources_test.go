@@ -126,6 +126,9 @@ func newFeedServer(t *testing.T) *feedServer {
 		feedCloudflare: []byte(`{"result":{"ipv4_cidrs":["104.16.0.0/13","104.24.0.0/14","172.64.0.0/13","131.0.72.0/22","141.101.64.0/18"],"ipv6_cidrs":[]}}`),
 		feedAWS:        []byte(`{"prefixes":[{"ip_prefix":"198.51.100.0/24","region":"eu-west-2","service":"EC2"},{"ip_prefix":"3.0.0.0/15","region":"x","service":"EC2"},{"ip_prefix":"3.2.0.0/16","region":"x","service":"S3"},{"ip_prefix":"3.4.0.0/16","region":"x","service":"S3"},{"ip_prefix":"3.5.0.0/16","region":"x","service":"S3"}]}`),
 	}}
+	for name, body := range threatFixtures() {
+		fs.body[name] = body
+	}
 	fs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fs.mu.Lock()
 		defer fs.mu.Unlock()
@@ -143,7 +146,7 @@ func newFeedServer(t *testing.T) *feedServer {
 
 func (fs *feedServer) urls() feedURLs {
 	u := feedURLs{}
-	for _, n := range append([]string{feedKEV, feedTor, feedTakeover}, cloudFeeds...) {
+	for _, n := range append(append([]string{feedTakeover}, threatFeeds...), cloudFeeds...) {
 		u[n] = fs.srv.URL + "/" + n
 	}
 	return u

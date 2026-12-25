@@ -101,6 +101,7 @@ func TestActiveWebChecks(t *testing.T) {
 		{"exposed-api-schema", "/graphql", "medium", "introspection"},
 		{"cors-credential-leak", "app.example.test", "high", "easm-cors-check-"},
 		{"debug-mode-enabled", "PHP/7.4.3", "low", "X-Powered-By"},
+		{"outdated-software", "PHP 7.4.3", "medium", "28 November 2022"},
 		{"debug-mode-enabled", "Werkzeug", "high", "any missing page"},
 		{"debug-mode-enabled", "Ignition", "high", "_ignition/health-check"},
 		{"second-order-script-takeover", "lapsed-cdn.test", "high", "not registered"},
