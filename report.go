@@ -62,6 +62,7 @@ type Report struct {
 	ByAsset          []AssetGroup   `json:"-"`
 	ByFinding        []FindingGroup `json:"-"`
 	Filter           ReportOpts     `json:"-"`
+	Brand            Branding       `json:"-"` // Settings → Report branding
 }
 
 // MarshalJSON writes the report with the same field names the CSV exports use.
@@ -162,6 +163,9 @@ func BuildReportOpts(st *Store, root string, since time.Time, invLimit int, opts
 	}
 	if set, err := st.LoadSettings(); err == nil {
 		rep.Organisation = set.OrgName
+	}
+	if rep.Brand, err = st.LoadBranding(); err != nil {
+		return nil, err
 	}
 	rep.PreparedBy = preparedByAgent // callers acting for a signed-in person replace it (PreparedBy)
 	all, err := st.ListFindings(root, "")

@@ -336,3 +336,7 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, summary:focus-visible
   .tabs { flex-wrap: nowrap; overflow-x: auto; } .tabs a { white-space: nowrap; margin-bottom: 0; }
   .stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 }
+
+img.brandlogo { display: block; max-width: 180px; max-height: 70px; margin: 0 0 12px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+input[type=color] { display: block; width: 72px; height: 38px; margin-top: 4px; padding: 3px; background: var(--bg); border: 1px solid var(--control); border-radius: 6px; cursor: pointer; }
+input[type=file] { display: block; margin-top: 6px; font: inherit; font-weight: 400; max-width: 100%; }

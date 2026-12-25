@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="head">
   <div>
+    {{if .R.Brand.Logo}}<img class="brandlogo" src="/report/logo.png" alt="">{{end}}
     <p class="muted">External attack surface report</p>
     <h1>{{.R.Heading}}</h1>
     <p>Domains: {{.R.DomainList}}</p>

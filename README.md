@@ -71,7 +71,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 * **Exposure intelligence:** open ports, CVEs and risk tags per IP, and domain expiry (see below).
 * **Findings:** every finding lists its *source of evidence*, the *risk* and the *recommended fix*. You can accept the risk of a finding, and findings auto-resolve when fixed. The full rule list (rule IDs, triggers, severities, and every path, product, port and platform checked) is in **[docs/RULES.md](docs/RULES.md)**, which is generated from the code.
 * **Alerts:** HTML + plaintext email (STARTTLS / implicit TLS), plus an optional daily/weekly digest that includes the same source/risk/fix text.
-* **Reports:** per-domain or all-domain report page, CSV exports (inventory, findings, assets) and JSON.
+* **Reports:** per-domain or all-domain report page, a PDF with your own logo and colour (Settings → Report branding), CSV exports (inventory, findings, assets) and JSON.
 * **Users:** admin, analyst and read-only viewer roles; local accounts with optional two-factor sign-in, or Active Directory sign-in (Settings → Active Directory).
 
 ## Updating
