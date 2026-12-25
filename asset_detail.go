@@ -289,7 +289,7 @@ func (s *Server) detailIP(ctx context.Context, d *AssetDetail, ip string) error 
 		return errNotFound
 	}
 	first, last := pointers[0].First, pointers[0].Last
-	ht := dTable{Title: "Host names that resolve here", Cols: []string{"Host", "Record", "Entity", "First seen", "Last seen"}}
+	ht := dTable{Title: "Host names that resolve here", Cols: []string{"Host", "Record", "Domain", "First seen", "Last seen"}}
 	for _, r := range pointers {
 		if r.First < first {
 			first = r.First
@@ -479,7 +479,7 @@ func (s *Server) detailDNS(d *AssetDetail, id string) error {
 	}
 	d.Title = rt + " " + host
 	d.Intro = "DNS records of this type published for the host, as seen by the resolvers."
-	d.Facts = append(d.Facts, dFact{"Host", link(host, assetLink("domain", host))}, dFact{"Record type", plain(rt)}, dFact{"Entity", plain(recs[0].Root)})
+	d.Facts = append(d.Facts, dFact{"Host", link(host, assetLink("domain", host))}, dFact{"Record type", plain(rt)}, dFact{"Monitored domain", plain(recs[0].Root)})
 	t := dTable{Title: "Values", Cols: []string{"Value", "First seen", "Last seen"}}
 	for _, r := range recs {
 		t.Rows = append(t.Rows, []dCell{mono(r.Value), plain(fmtTS(r.First)), plain(fmtTS(r.Last))})
@@ -524,7 +524,7 @@ func (s *Server) detailReg(d *AssetDetail, domain string) error {
 	}
 	d.Intro = "Domain registration data from RDAP, the registries' public lookup service."
 	d.Facts = append(d.Facts,
-		dFact{"Domain", mono(di.Domain)}, dFact{"Entity", plain(root)},
+		dFact{"Domain", mono(di.Domain)}, dFact{"Monitored domain", plain(root)},
 		dFact{"Registrar", plain(orNA(di.Registrar))},
 		dFact{"Registered", plain(orNA(shortDate(di.Created)))},
 		dFact{"Expires", plain(expiryText(di.Expires))},

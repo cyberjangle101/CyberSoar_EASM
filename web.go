@@ -126,6 +126,8 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 		"verifyLabel": verifyLabel,
 		"trustLabel":  trustLabel,
+		"statusLabel": statusLabel,
+		"count":       countOf,
 		"thirdParty":  func(kind string) bool { return thirdPartyKinds[kind] },
 		"add":         func(a, b int) int { return a + b },
 		"sub":         func(a, b int) int { return a - b },
@@ -294,6 +296,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/backup", s.auth(permAdmin, s.backupSave))
 	mux.HandleFunc("POST /settings/backup/now", s.auth(permAdmin, s.backupNow))
 	mux.HandleFunc("POST /settings/backup/download", s.auth(permAdmin, s.backupDownload))
+	mux.HandleFunc("POST /settings/branding", s.auth(permAdmin, s.brandingSave))
+	mux.HandleFunc("POST /settings/branding/reset", s.auth(permAdmin, s.brandingReset))
+	mux.HandleFunc("GET /report/logo.png", s.auth(permView, s.brandingLogo))
 	mux.HandleFunc("POST /settings/certificate", s.auth(permAdmin, s.certUpload))
 	mux.HandleFunc("POST /settings/certificate/remove", s.auth(permAdmin, s.certRemove))
 	mux.HandleFunc("GET /settings/certificate.crt", s.auth(permAdmin, s.certDownload))
@@ -1724,7 +1729,7 @@ func (s *Server) settingsView(w http.ResponseWriter, r *http.Request, sess *Sess
 		"HasShodan": s.eng.HasSecret(secretShodan), "HasCensys": s.eng.HasSecret(secretCensys), "HasVT": s.eng.HasSecret(secretVT), "HasHIBP": s.eng.HasSecret(secretHIBP), "HasGitHub": s.eng.HasSecret(secretGitHub), "HasOTX": s.eng.HasSecret(secretOTX), "HasNRD": s.eng.HasSecret(secretNRD),
 		"HasAI":     s.eng.HasSecret(secretAIToken),
 		"Resolvers": strings.Join(st.DNSResolvers, "\n"), "Recipients": strings.Join(st.SMTPTo, "\n"),
-		"Listen": s.listenView(), "Cert": s.certView(), "Backup": s.backupView(),
+		"Listen": s.listenView(), "Brand": s.brandingView(), "Cert": s.certView(), "Backup": s.backupView(),
 		"MCP": s.mcpView(r, st),
 	})
 }

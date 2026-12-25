@@ -152,7 +152,7 @@ func TestWebFirstRunAndAuth(t *testing.T) {
 	}
 	b.setup("admin", "correct horse battery")
 	code, body, _ := b.get("/")
-	if code != 200 || !strings.Contains(body, "Add an entity to monitor") {
+	if code != 200 || !strings.Contains(body, "Add a domain to monitor") {
 		t.Fatalf("dashboard after setup: %d", code)
 	}
 	if code, _, r := b.get("/setup"); code != 303 || loc(r) != "/login" {
@@ -348,7 +348,7 @@ func TestWebViewerIsReadOnly(t *testing.T) {
 		t.Fatal("viewer cannot sign in")
 	}
 	code, body, _ := v.get("/")
-	if code != 200 || strings.Contains(body, "Add an entity") || strings.Contains(body, ">Settings<") || strings.Contains(body, "Scan now") {
+	if code != 200 || strings.Contains(body, "Add a domain") || strings.Contains(body, ">Settings<") || strings.Contains(body, "Scan now") {
 		t.Errorf("viewer sees admin controls (code %d)", code)
 	}
 	for _, p := range []string{"/settings", "/users"} {

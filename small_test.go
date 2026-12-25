@@ -76,7 +76,7 @@ func TestDashboardHasHeadingAndFindingsGroup(t *testing.T) {
 		t.Errorf("dashboard should have exactly one h1:\n%.300s", body)
 	}
 	_, flat, _ := b.get("/findings?group=host")
-	if !strings.Contains(flat, `class="group"`) || !strings.Contains(flat, "finding(s)") {
+	if !strings.Contains(flat, `class="group"`) || !strings.Contains(flat, " finding") {
 		t.Errorf("grouped view lacks host headings:\n%s", flat)
 	}
 	_, plain, _ := b.get("/findings")

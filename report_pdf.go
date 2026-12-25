@@ -37,8 +37,9 @@ const (
 )
 
 type pdfDoc struct {
-	p  *fpdf.Fpdf
-	tr func(string) string
+	p      *fpdf.Fpdf
+	tr     func(string) string
+	accent rgb // headings: the organisation's colour when it is readable on white
 }
 
 type pdfCol struct {
@@ -64,7 +65,10 @@ func RenderReportPDF(rep *Report, agent string) ([]byte, error) {
 	p.SetCreator("CyberSoar EASM "+agent, false)
 	p.SetCreationDate(rep.Generated)
 	p.AliasNbPages("{nb}")
-	d := &pdfDoc{p: p, tr: p.UnicodeTranslatorFromDescriptor("")}
+	d := &pdfDoc{p: p, tr: p.UnicodeTranslatorFromDescriptor(""), accent: pdfNavy}
+	if c, ok := parseColour(rep.Brand.Colour); ok && contrast(c, rgb{255, 255, 255}) >= 4.5 {
+		d.accent = c
+	}
 	p.SetFooterFunc(func() {
 		p.SetY(-12)
 		p.SetFont("Helvetica", "", 8)
@@ -103,28 +107,75 @@ func (d *pdfDoc) ensure(h float64) {
 
 func (d *pdfDoc) title(rep *Report) {
 	p := d.p
-	d.fill(pdfNavy)
+	band := pdfNavy
+	if c, ok := parseColour(rep.Brand.Colour); ok {
+		band = c
+	}
+	d.fill(band)
 	p.Rect(0, 0, 210, 46, "F")
+	width := pdfWidth - d.logo(rep.Brand.Logo)
 	p.SetXY(pdfMargin, 7)
-	d.color(rgb{255, 255, 255})
+	ink := rgb{255, 255, 255}
+	if contrast(band, ink) < 4.5 { // a light colour gets dark text
+		ink = pdfInk
+	}
+	d.color(ink)
 	p.SetFont("Helvetica", "", 10)
 	p.Cell(pdfWidth, 5, "External Attack Surface Report")
 	// Who the report belongs to comes first and largest.
 	p.SetXY(pdfMargin, 13)
 	p.SetFont("Helvetica", "B", 20)
-	p.Cell(pdfWidth, 10, d.tr(clip(rep.Heading(), 48)))
+	p.Cell(pdfWidth, 10, d.fit(rep.Heading(), width))
 	p.SetXY(pdfMargin, 24)
 	p.SetFont("Helvetica", "", 10)
-	p.Cell(pdfWidth, 5, d.tr(clip("Domains: "+rep.DomainList(), 110)))
+	p.Cell(pdfWidth, 5, d.fit("Domains: "+rep.DomainList(), width))
 	p.SetXY(pdfMargin, 30)
-	p.Cell(pdfWidth, 5, d.tr(fmt.Sprintf("Last %s  ·  generated %s  ·  prepared by %s",
-		periodWords(rep.Days), rep.Generated.Format("2006-01-02 15:04 MST"), clip(rep.PreparedBy, 60))))
+	p.Cell(pdfWidth, 5, d.fit(fmt.Sprintf("Last %s  ·  generated %s  ·  prepared by %s",
+		periodWords(rep.Days), rep.Generated.Format("2006-01-02 15:04 MST"), rep.PreparedBy), width))
 	if rep.Filter.Sev != nil {
 		p.SetXY(pdfMargin, 37)
 		p.SetFont("Helvetica", "I", 9)
 		p.Cell(pdfWidth, 5, d.tr("Detail sections show: "+rep.Filter.Label()))
 	}
 	p.SetY(52)
+}
+
+// logo draws the organisation's logo on a white panel at the right of the title band and
+// returns the width it takes, 0 when there is none. A picture fpdf cannot use is left out:
+// a report without its logo is better than no report.
+func (d *pdfDoc) logo(png []byte) float64 {
+	const boxW, boxH, pad = 44.0, 24.0, 2.5
+	if len(png) == 0 {
+		return 0
+	}
+	opt := fpdf.ImageOptions{ImageType: "PNG"}
+	info := d.p.RegisterImageOptionsReader("logo", opt, bytes.NewReader(png))
+	if d.p.Err() || info == nil || info.Width() <= 0 || info.Height() <= 0 {
+		d.p.ClearError()
+		return 0
+	}
+	scale := math.Min((boxW-2*pad)/info.Width(), (boxH-2*pad)/info.Height())
+	w, h := info.Width()*scale, info.Height()*scale
+	x, y := 210-pdfMargin-w-2*pad, 11.0
+	d.fill(rgb{255, 255, 255})
+	d.p.RoundedRect(x, y+(boxH-h)/2-pad, w+2*pad, h+2*pad, 1.5, "1234", "F")
+	d.p.ImageOptions("logo", x+pad, y+(boxH-h)/2, w, h, false, opt, 0, "")
+	return w + 2*pad + 4
+}
+
+// fit is txt for the PDF in the current font, shortened with "…" to at most w millimetres.
+func (d *pdfDoc) fit(txt string, w float64) string {
+	if d.p.GetStringWidth(d.tr(txt)) <= w {
+		return d.tr(txt)
+	}
+	r := []rune(txt)
+	if len(r) > 400 {
+		r = r[:400]
+	}
+	for len(r) > 0 && d.p.GetStringWidth(d.tr(string(r)+"…")) > w {
+		r = r[:len(r)-1]
+	}
+	return d.tr(string(r) + "…")
 }
 
 func periodWords(days int) string {
@@ -141,7 +192,7 @@ func (d *pdfDoc) heading(txt string, size float64) {
 	d.ensure(size/2 + 14)
 	p := d.p
 	p.SetFont("Helvetica", "B", size)
-	d.color(pdfNavy)
+	d.color(d.accent)
 	p.CellFormat(pdfWidth, size/2.2+2, d.tr(txt), "", 1, "L", false, 0, "")
 	p.Ln(1)
 }
@@ -247,7 +298,7 @@ func (d *pdfDoc) exec(rep *Report) {
 func (d *pdfDoc) sub(x, y float64, txt string) {
 	d.p.SetXY(x, y)
 	d.p.SetFont("Helvetica", "B", 10)
-	d.color(pdfNavy)
+	d.color(d.accent)
 	d.p.Cell(80, 5, d.tr(txt))
 }
 
@@ -401,8 +452,8 @@ func (d *pdfDoc) table(cols []pdfCol, rows [][]pdfCell, size float64) {
 	header := func() {
 		d.ensure(lh + 6)
 		x, y := pdfMargin, p.GetY()
-		d.fill(pdfNavy)
-		d.stroke(pdfNavy)
+		d.fill(d.accent)
+		d.stroke(d.accent)
 		p.SetFont("Helvetica", "B", size)
 		d.color(rgb{255, 255, 255})
 		for _, c := range cols {
@@ -415,7 +466,7 @@ func (d *pdfDoc) table(cols []pdfCol, rows [][]pdfCell, size float64) {
 	header()
 	for ri, row := range rows {
 		if ri >= rowCap {
-			d.para(fmt.Sprintf("… %d more row(s) not shown. Export the CSV for the complete list.", len(rows)-rowCap), 8, pdfMuted)
+			d.para(fmt.Sprintf("… %d more not shown. Export the CSV for the complete list.", len(rows)-rowCap), 8, pdfMuted)
 			break
 		}
 		// height of the tallest cell
@@ -591,7 +642,7 @@ func (d *pdfDoc) detail(rep *Report) {
 	}
 	for i, g := range rep.ByAsset {
 		if i >= rowCap/2 {
-			d.para(fmt.Sprintf("… %d more asset(s) not shown. Export the findings CSV for the complete list.", len(rep.ByAsset)-i), 8, pdfMuted)
+			d.para(fmt.Sprintf("… %d more not shown. Export the findings CSV for the complete list.", len(rep.ByAsset)-i), 8, pdfMuted)
 			break
 		}
 		d.ensure(26)

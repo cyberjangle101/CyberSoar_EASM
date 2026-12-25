@@ -283,7 +283,7 @@
 
     <h3>Recent connections</h3>
     {{if .Recent}}<div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>Client</th><th>Token</th></tr></thead>
-      <tbody>{{range .Recent}}<tr><td>{{ts .TS}}</td><td>{{.Actor}}</td><td>{{.Target}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
+      <tbody>{{range .Recent}}<tr><td class="when">{{ts .TS}}</td><td>{{.Actor}}</td><td>{{.Target}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
     <p class="muted small">Every connection and every rescan an assistant asks for is in the <a href="/audit?action=mcp.">audit log</a>. Revoking the token cuts the assistant off at once.</p>
     {{else}}<p class="muted small">No assistant has connected yet. Connections are recorded in the <a href="/audit">audit log</a>.</p>{{end}}
     <p class="muted small">Streamable HTTP transport, protocol revisions {{.Versions}}. See <span class="mono">docs/MCP.md</span> for details.</p>
@@ -367,6 +367,25 @@
   </form>
   {{end}}
   {{end}}
+</section>
+
+<section class="card" id="branding">
+  <h2>Report branding</h2>
+  <p class="muted">Your logo and colour at the top of the PDF report. Set the name in <a href="#org">Organisation</a>.</p>
+  <form method="post" action="/settings/branding" class="settings"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth */}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="grid">
+      <div>
+        <label>Logo <input type="file" data-fill-data="logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg"><span class="hint">PNG or JPEG, up to 500 KB. It is shown on a white panel, so a logo with a transparent background works.</span></label>
+        <input type="hidden" id="logo" name="logo">
+        {{with .Brand.LogoTag}}<p class="small muted">Current logo</p><img class="brandlogo" src="/report/logo.png?v={{.}}" alt="Current logo">{{end}}
+      </div>
+      <label>Colour <input type="color" name="colour" value="{{.Brand.Colour}}"><span class="hint">The band behind the title, and the headings when the colour is dark enough to read. Text on a light colour turns dark by itself.</span></label>
+    </div>
+    <div class="actions"><button class="btn primary" type="submit">Save branding</button>
+      <button class="btn" type="submit" formaction="/settings/branding/reset" formnovalidate data-confirm="Remove the logo and go back to the default colour?">Reset</button>
+      <a class="btn" href="/report.pdf">Download a PDF report</a></div>
+  </form>
 </section>
 
 <section class="card">

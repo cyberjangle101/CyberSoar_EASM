@@ -12,6 +12,11 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 * **Data source terms and licences.** [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md) lists the sources known to limit commercial use, and `easm-agent -licenses` prints the licences of the components inside the program.
 * **Corrected text.** The page footer no longer says the agent is passive only, which was wrong with active checks on, and the README no longer says a restart signs everyone out.
 * **New repository name.** Updates and links use `CyberSoar_EASM`.
+* **A tidier interface.** The action buttons on *Findings* are no longer cut off on a laptop screen, host names and dates no longer break in odd places, pages no longer scroll sideways on a phone, and the wording is the same everywhere (*domain*, *Risk accepted*).
+* **Easier to use without a mouse or with a screen reader.** Links in text are underlined, wide tables can be scrolled from the keyboard, and the account button has a name on phones.
+* **Your logo and colour on the report.** *Settings → Report branding* puts them at the top of the PDF report. Text stays readable whichever colour you choose.
+* **Confirmation questions that never appeared.** Installing or removing a certificate and changing the web address now ask first, as they were meant to.
+* **Garbled characters fixed.** *Assets* showed `→`, `…` and `—` as stray letters in the details of host names, addresses and certificates.
 
 **v1.9.24 (the local AI model now works with nothing to install):**
 

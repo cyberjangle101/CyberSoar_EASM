@@ -4,7 +4,7 @@
   <div>
     <p class="muted small"><a href="/findings">Findings</a> › Evidence</p>
     <h1>{{.Title}}</h1>
-    <p><span class="badge {{sevClass .F.Severity}}">{{upper .F.Severity}}</span> <span class="mono">{{.F.Host}}</span>{{if .IP}} · <span class="mono">{{.IP}}{{if .Port}}:{{.Port}}{{end}}</span>{{end}} · status {{.F.Status}}</p>
+    <p><span class="badge {{sevClass .F.Severity}}">{{upper .F.Severity}}</span> <span class="mono">{{.F.Host}}</span>{{if .IP}} · <span class="mono">{{.IP}}{{if .Port}}:{{.Port}}{{end}}</span>{{end}} · <span class="badge st-{{.F.Status}}">{{statusLabel .F.Status}}</span></p>
   </div>
   <div class="actions"><a class="btn" href="/findings/{{.F.ID}}/evidence.json">Download evidence (JSON)</a></div>
 </div>
@@ -36,7 +36,7 @@
   <h2>Open ports recorded for {{.IP}}{{if .Port}} (port {{.Port}}){{end}}</h2>
   <div class="scroll"><table>
     <thead><tr><th>Port</th><th>Source</th><th>Service reported</th><th>First reported</th><th>Last reported</th></tr></thead>
-    <tbody>{{range .Services}}<tr><td class="mono">{{.Port}}/{{.Transport}}</td><td>{{.Source}}</td><td>{{.Product}}</td><td>{{ts .FirstSeen}}</td><td>{{ts .LastSeen}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Services}}<tr><td class="mono">{{.Port}}/{{.Transport}}</td><td>{{.Source}}</td><td>{{.Product}}</td><td class="when">{{ts .FirstSeen}}</td><td class="when">{{ts .LastSeen}}</td></tr>{{end}}</tbody>
   </table></div>
 </section>
 {{end}}

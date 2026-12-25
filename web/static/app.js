@@ -1,6 +1,8 @@
 // Tiny progressive enhancement; the UI works without it (CSP forbids inline script).
 document.addEventListener('submit', function (e) {
-  const msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
+  // The question can be on the form or on the button that was pressed.
+  const by = e.submitter;
+  const msg = (by && by.getAttribute('data-confirm')) || (e.target.getAttribute && e.target.getAttribute('data-confirm'));
   if (!msg) { return; }
   if (!window.confirm(msg)) { e.preventDefault(); return; }
   // data-confirm-field: the server wants to know that the question was answered with yes.
@@ -77,6 +79,22 @@ document.addEventListener('change', function (e) {
   rd.readAsText(inp.files[0]);
 });
 
+// A picture is sent as text in a hidden field, because the forms take no file uploads.
+document.addEventListener('change', function (e) {
+  const inp = e.target;
+  if (!inp || !inp.hasAttribute || !inp.hasAttribute('data-fill-data')) { return; }
+  const box = document.getElementById(inp.getAttribute('data-fill-data'));
+  if (!box) { return; }
+  box.value = '';
+  inp.setCustomValidity('');
+  const file = inp.files && inp.files[0];
+  if (!file) { return; }
+  if (file.size > 500 * 1024) { inp.setCustomValidity('Choose a picture of at most 500 KB.'); inp.reportValidity(); return; }
+  const rd = new FileReader();
+  rd.onload = function () { box.value = String(rd.result); };
+  rd.readAsDataURL(file);
+});
+
 // First-administrator setup: the agent opens /setup#code=... on the computer it was
 // started on. The fragment never reaches the server or its logs; it is copied into the
 // field and removed from the address bar (and so from the history entry).
@@ -122,4 +140,15 @@ document.addEventListener('submit', function (e) {
   if (all) { all.addEventListener('change', function () { boxes().forEach(function (b) { b.checked = all.checked; }); count(); }); }
   document.addEventListener('change', function (e) { if (e.target && e.target.matches && e.target.matches('input[name="id"][form="bulk"]')) { count(); } });
   count();
+})();
+
+// A table wider than its box scrolls sideways: let the keyboard reach it too.
+(function () {
+  function mark() {
+    document.querySelectorAll('.scroll, .tabs').forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) { el.tabIndex = 0; } else { el.removeAttribute('tabindex'); }
+    });
+  }
+  mark();
+  window.addEventListener('resize', mark);
 })();

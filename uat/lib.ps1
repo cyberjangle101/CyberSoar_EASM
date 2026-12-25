@@ -79,7 +79,8 @@ function Connect-Agent {
     return $s
 }
 
-function Check([string]$Id, [string]$Name, [bool]$Ok, [string]$Note = '') {
+# $Ok has no type on purpose: with [bool], a list or text made the call fail and the check vanish from the results.
+function Check([string]$Id, [string]$Name, $Ok, [string]$Note = '') {
     $script:Results.Add([pscustomobject]@{ Id = $Id; Check = $Name; Result = $(if ($Ok) { 'PASS' } else { 'FAIL' }); Note = $Note })
     "{0} {1} {2}{3}" -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Id, $Name, $(if ($Note) { "  ($Note)" } else { '' })
 }

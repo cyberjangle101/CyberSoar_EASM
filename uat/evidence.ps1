@@ -73,5 +73,17 @@ Check 'EV-3.5' 'the assignment is audited' ((Invoke-Page $a $B '/audit').b -matc
 $null = Post $a "/findings/$id/assign" @{ assignee = ''; due = '' }
 Check 'EV-3.6' 'an assignment can be cleared' ((Invoke-Page $a $B "/findings/$id/evidence").b -notmatch '<dt>Assigned to</dt>')
 
+# --- EV-4: report branding
+$png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+$null = Post $a '/settings/branding' @{ colour = '#0f766e'; logo = 'bm90IGEgcGljdHVyZQ==' }
+Check 'EV-4.1' 'a file that is not a picture is refused' ((Invoke-Page $a $B '/report/logo.png').c -eq 404)
+$null = Post $a '/settings/branding' @{ colour = '#0f766e'; logo = "data:image/png;base64,$png" }
+$st = (Invoke-Page $a $B '/settings').b
+Check 'EV-4.2' 'logo and colour are saved and shown in Settings' (($st -match 'value="#0f766e"') -and ($st -match '/report/logo\.png\?v=') -and ((Invoke-Page $a $B '/report/logo.png').c -eq 200))
+Check 'EV-4.3' 'the PDF report still downloads with branding' ("$((Invoke-WebRequest -UseBasicParsing -WebSession $a "$B/report.pdf").Headers['Content-Type'])" -match 'application/pdf')
+Check 'EV-4.4' 'a viewer cannot change the branding' ((Post $vw '/settings/branding' @{ colour = '#000000' }).c -eq 403)
+$null = Post $a '/settings/branding/reset'
+Check 'EV-4.5' 'reset removes the logo' ((Invoke-Page $a $B '/report/logo.png').c -eq 404)
+
 $script:Results | Export-Csv (OutPath 'evidence-results.csv') -NoTypeInformation
 "{0} passed, {1} failed" -f @($script:Results | Where-Object Result -eq 'PASS').Count, @($script:Results | Where-Object Result -eq 'FAIL').Count

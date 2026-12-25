@@ -178,7 +178,7 @@ func TestReportPageAndPDFDownload(t *testing.T) {
 		t.Fatalf("report: %d", code)
 	}
 	for _, want := range []string{"Executive summary", "Biggest risks", "Priority actions", `class="chart donut"`, `class="chart trend"`, `class="chart hbar"`,
-		"New findings in the last 30 day(s)", "Resolved findings in the last 30 day(s)", "Grouped by finding", "Grouped by asset", `name="sev" value="high"`, "Download PDF"} {
+		"New findings in the last 30 days", "Resolved findings in the last 30 days", "Grouped by finding", "Grouped by asset", `name="sev" value="high"`, "Download PDF"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("report page is missing %q", want)
 		}
