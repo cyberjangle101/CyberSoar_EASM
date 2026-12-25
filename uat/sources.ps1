@@ -66,6 +66,11 @@ $st2 = (Invoke-Page $a $B '/settings').b
 Check 'NS-1.4' 'saving ticks ip.thc.org, look-alikes, brand watch and archived files' (($st2 -match '<input[^>]*name="thc_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="lookalike_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="archive_exposure_enabled"[^>]*checked')) (Flash $saved)
 Check 'NS-1.5' 'brand words saved' ($st2 -match 'initrode')
 Check 'NS-1.6' 'saving the form kept unrelated settings (SMTP host still the lab mail server)' ($st2 -match 'name="smtp_host"[^>]*value="127\.0\.0\.1"')
+$null = Save-SettingsForm $a (Get-SettingsForm $a) @{ fix_days_high = '14'; fix_days_low = '' } @()
+$st3 = (Invoke-Page $a $B '/settings').b
+Check 'NS-1.9' 'the days to fix are saved, and empty means no target' (($st3 -match 'name="fix_days_high"[^>]*value="14"') -and ($st3 -match 'name="fix_days_low"[^>]*value=""'))
+$null = Save-SettingsForm $a (Get-SettingsForm $a) @{ fix_days_high = '-1' } @()
+Check 'NS-1.10' 'a negative number of days is refused' ((Invoke-Page $a $B '/settings').b -match 'name="fix_days_high"[^>]*value="14"')
 $au = (Invoke-Page $a $B '/audit').b
 Check 'NS-1.7' 'settings change audited' ($au -match 'settings')
 Check 'NS-1.8' 'viewer cannot open Settings' ((Invoke-Page $vw $B '/settings').c -in 302, 303, 403)

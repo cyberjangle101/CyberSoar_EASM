@@ -84,6 +84,7 @@ type ExecSummary struct {
 	OpenBySev   map[string]int
 	Accepted    int
 	Unconfirmed int // open findings from one third-party source only: left out of the counts and lists
+	Overdue     int // open findings past their due date or target (fixtime.go)
 	NewCount    int
 	NewHigh     int
 	Resolved    int
@@ -178,7 +179,7 @@ func firstSentence(s string) string {
 }
 
 // enrichReport fills the management view. all holds every finding of the scope in any state.
-func enrichReport(rep *Report, all []Finding, since time.Time, opts ReportOpts) {
+func enrichReport(rep *Report, all []Finding, since time.Time, opts ReportOpts, set Settings) {
 	sinceStr := since.UTC().Format(time.RFC3339)
 	var open, newF, resolved []Finding
 	ex := &rep.Exec
@@ -303,6 +304,11 @@ func enrichReport(rep *Report, all []Finding, since time.Time, opts ReportOpts) 
 	}
 	ex.Trend = trendBuckets(all, since, rep.Generated)
 
+	rep.FixTimes = fixStats(open, resolved, set, rep.Generated)
+	for _, s := range rep.FixTimes {
+		ex.Overdue += s.Overdue
+	}
+
 	ex.Headline = headline(ex, rep.Days)
 
 	// detail lists honour the filter
@@ -362,6 +368,9 @@ func headline(ex *ExecSummary, days int) string {
 		fmt.Fprintf(&b, "%d open finding%s need%s attention, %d of them high severity and worth fixing first. ", ex.Open, plural(ex.Open), map[bool]string{true: "s", false: ""}[ex.Open == 1], ex.OpenBySev["high"])
 	default:
 		fmt.Fprintf(&b, "%d open finding%s, none of them high severity. ", ex.Open, plural(ex.Open))
+	}
+	if ex.Overdue > 0 {
+		fmt.Fprintf(&b, "%s overdue. ", countOf(ex.Overdue, "finding is", "findings are"))
 	}
 	period := fmt.Sprintf("the last %d days", days)
 	if days == 1 {

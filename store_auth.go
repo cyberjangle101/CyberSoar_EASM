@@ -148,11 +148,6 @@ func (s *Store) AssignFinding(id int64, assignee, due string) error {
 	return affected(res, err)
 }
 
-// Overdue reports whether an open finding is past its due date.
-func (f Finding) Overdue() bool {
-	return f.Status == "open" && f.Due != "" && f.Due < time.Now().UTC().Format("2006-01-02")
-}
-
 // OverrideSeverity sets an analyst's severity for a finding in place of the scanner's. An empty
 // severity removes the override. The override survives later scans of the same finding.
 func (s *Store) OverrideSeverity(id int64, sev, by, reason string) error {

@@ -283,6 +283,22 @@ func (d *pdfDoc) exec(rep *Report) {
 			d.para(fmt.Sprintf("%d.  %s", i+1, a), 10, pdfInk)
 		}
 	}
+	if len(rep.FixTimes) > 0 {
+		d.ensure(60)
+		d.heading("Time to fix", 13)
+		rows := make([][]pdfCell, 0, len(rep.FixTimes))
+		for _, s := range rep.FixTimes {
+			over := pdfCell{Text: fmt.Sprint(s.Overdue)}
+			if s.Overdue > 0 {
+				c := pdfSev["high"]
+				over.Color, over.Bold = &c, true
+			}
+			rows = append(rows, []pdfCell{sevCell(s.Severity), {Text: fmt.Sprint(s.Fixed)}, {Text: s.Typical()}, {Text: s.Target()}, {Text: fmt.Sprint(s.Open)}, {Text: s.Oldest()}, over})
+		}
+		d.table([]pdfCol{{"Severity", 24, "L"}, {"Fixed", 20, "R"}, {"Typical time to fix", 36, "L"}, {"Target", 26, "L"}, {"Open", 18, "R"}, {"Oldest open", 34, "L"}, {"Overdue", 22, "R"}}, rows, 8.5)
+		p.Ln(1)
+		d.para(fixNote, 8, pdfMuted)
+	}
 	d.ensure(85)
 	d.heading("Where the problems are", 13)
 	y = p.GetY()

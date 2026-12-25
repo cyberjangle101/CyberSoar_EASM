@@ -25,7 +25,14 @@ type Settings struct {
 	JitterMinutes        int
 	TargetTimeoutMinutes int
 	EventRetentionDays   int
-	ConcurrentScans      int // domains scanned at the same time
+
+	// Days to fix a finding of each severity, 0 = no target. Past it the finding is overdue,
+	// unless it has its own due date (fixtime.go).
+	FixDaysHigh   int
+	FixDaysMedium int
+	FixDaysLow    int
+
+	ConcurrentScans int // domains scanned at the same time
 
 	// Alerting
 	AlertMinEvents         int
@@ -245,6 +252,9 @@ func (s *Settings) Normalize() error {
 		between("Per-target timeout (minutes)", s.TargetTimeoutMinutes, 1, 24*60),
 		between("Concurrent domain scans", s.ConcurrentScans, 1, 8),
 		between("Event retention (days)", s.EventRetentionDays, 1, 3650),
+		between("Days to fix high-severity findings", s.FixDaysHigh, 0, 3650),
+		between("Days to fix medium-severity findings", s.FixDaysMedium, 0, 3650),
+		between("Days to fix low-severity findings", s.FixDaysLow, 0, 3650),
 		between("Alert threshold (events)", s.AlertMinEvents, 1, 10000),
 		between("Max rows per email", s.AlertMaxRows, 10, 5000),
 		between("Scans before something counts as removed", s.RemovalMisses, 1, 10),
