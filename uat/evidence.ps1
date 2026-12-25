@@ -34,6 +34,7 @@ Check 'EV-1.6' 'Confirm open ports: RDP 3389 reported closed' ($rdp -match 'Acti
 Check 'EV-1.7' 'Confirm open ports: MySQL 3306 outside ownership left unverified' ($my -match 'Not verified by an active scan')
 $au = (Invoke-Page $a $B '/audit').b
 Check 'EV-1.8' 'automatic checks are audited' ($au -match 'Confirm open ports, first scan of acme-corp\.test')
+Check 'EV-1.9' 'a mail server with only old encryption is reported' ($f -match 'mail\.acme-corp\.test[\s\S]{0,200}only offers encryption older than TLS 1\.2')
 
 # --- EV-2: evidence page
 $id = if ($smb -match '/findings/(\d+)/evidence') { $Matches[1] }

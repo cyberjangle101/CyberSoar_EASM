@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -11,9 +12,17 @@ import (
 	"time"
 )
 
-// smtpLab is a mail server: caps are its EHLO lines, cert is used after STARTTLS.
-func (l *webLab) smtpLab(ip string, caps []string, cert *tls.Certificate) *atomic.Int32 {
+// smtpLab is a mail server: caps are its EHLO lines, cert is used after STARTTLS. With only,
+// it speaks just that TLS version.
+func (l *webLab) smtpLab(ip string, caps []string, cert *tls.Certificate, only ...uint16) *atomic.Int32 {
 	var seen atomic.Int32
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cert != nil {
+		cfg.Certificates = []tls.Certificate{*cert}
+	}
+	for _, v := range only {
+		cfg.MinVersion, cfg.MaxVersion = v, v
+	}
 	l.tcpService(ip, 25, func(c net.Conn) {
 		seen.Add(1)
 		_, _ = fmt.Fprint(c, "220-mail.lab ESMTP\r\n220 ready\r\n")
@@ -31,7 +40,7 @@ func (l *webLab) smtpLab(ip string, caps []string, cert *tls.Certificate) *atomi
 				_, _ = fmt.Fprint(c, "250 HELP\r\n")
 			case cmd == "STARTTLS" && cert != nil:
 				_, _ = fmt.Fprint(c, "220 go ahead\r\n")
-				_ = tls.Server(c, &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS12}).Handshake()
+				_ = tls.Server(c, cfg).Handshake()
 				return
 			case cmd == "QUIT":
 				return
@@ -147,5 +156,42 @@ func TestDKIMTakeover(t *testing.T) {
 				t.Error("still open after the alias was deleted")
 			}
 		}
+	}
+}
+
+// A server that speaks only TLS 1.0 or 1.1 cannot be asked for its certificate, but that is
+// a fault of its own. It must be reported, not passed over.
+func TestMailServerWithOnlyOldTLS(t *testing.T) {
+	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {
+		l := newWebLab(t)
+		st, _ := l.h.store.LoadSettings()
+		st.ActiveServices = true
+		l.h.saveSettings(st)
+		l.setProber()
+		good := l.ca.leaf(t, -time.Hour, 90*24*time.Hour, "mail.example.test")
+		l.smtpLab("203.0.113.12", []string{"STARTTLS"}, &good, v)
+		l.h.scanN(l.h.addTarget("example.test", "").ID, 1)
+		if f := l.findingFor("mail-server-tls", "203.0.113.12"); f == nil || f.Severity != "low" || !strings.Contains(f.Detail, "older than TLS 1.2") {
+			t.Errorf("%s: got %+v", tlsVersionName(v), f)
+		}
+	}
+}
+
+func TestOldTLSOnly(t *testing.T) {
+	a, b := net.Pipe()
+	_ = a.SetDeadline(time.Now().Add(5 * time.Second))
+	defer func() { _, _ = a.Close(), b.Close() }()
+	go func() { // answers any hello with a TLS 1.0 ServerHello, as old servers do
+		_, _ = b.Read(make([]byte, 4096))
+		hello := append([]byte{22, 3, 1, 0, 42, 2, 0, 0, 38, 3, 1}, make([]byte, 32)...)
+		_, _ = b.Write(append(hello, 0, 0xc0, 0x13, 0))
+		_, _ = io.Copy(io.Discard, b) // the client says why it leaves
+	}()
+	err := tls.Client(a, &tls.Config{ServerName: "x.test", MinVersion: tls.VersionTLS12}).Handshake()
+	if !oldTLSOnly(err) {
+		t.Errorf("an old answer is not recognised: %v", err)
+	}
+	if oldTLSOnly(nil) || oldTLSOnly(net.ErrClosed) {
+		t.Error("another failure is taken for an old version")
 	}
 }

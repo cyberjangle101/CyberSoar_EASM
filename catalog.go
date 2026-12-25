@@ -195,10 +195,10 @@ var findingCatalog = map[string]FindingInfo{
 		Solution: "Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.",
 	},
 	"mail-server-tls": {
-		Title:    "Mail server encryption is missing or its certificate fails",
+		Title:    "Mail server encryption is missing, out of date or its certificate fails",
 		Source:   "Active check: a STARTTLS handshake on port 25 of your own mail servers",
 		Risk:     "Without encryption, mail sent to you can be read or changed on the way. With a certificate that fails checks, senders cannot tell your server from an impostor, and those that enforce MTA-STS do not deliver.",
-		Solution: "Turn on STARTTLS and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.",
+		Solution: "Turn on STARTTLS with TLS 1.2 or later, and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.",
 	},
 	"outdated-software": {
 		Title:    "Web server runs software that is no longer supported",

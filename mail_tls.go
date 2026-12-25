@@ -84,13 +84,36 @@ func (p *Prober) mailTLS(ctx context.Context, host, ip string) (ti *TLSInfo, off
 	if _, err := ask("STARTTLS", "220"); err != nil {
 		return nil, true, err
 	}
-	tc := tls.Client(c, &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec // the certificate is judged by certInfo, so a bad one can be reported // nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification, problem-based-packs.insecure-transport.go-stdlib.disallow-old-tls-versions.disallow-old-tls-versions -- intentional, as in probe.go: an old server must still answer so its certificate can be judged, and only QUIT is sent
-	if err := tc.HandshakeContext(ctx); err != nil {
+	tc := tls.Client(c, &tls.Config{ServerName: host, RootCAs: p.roots, MinVersion: tls.VersionTLS12})
+	err = tc.HandshakeContext(ctx)
+	st := tc.ConnectionState()
+	var bad *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &bad): // the handshake stops here, but says which certificate it refused
+		st.PeerCertificates = bad.UnverifiedCertificates
+	case oldTLSOnly(err):
+		return &TLSInfo{Problem: mailOldTLS}, true, nil
+	case err != nil:
 		return nil, true, err
+	default:
+		_, _ = io.WriteString(tc, "QUIT\r\n")
 	}
-	ti, err = p.certInfo(host, tc.ConnectionState())
-	_, _ = io.WriteString(tc, "QUIT\r\n")
+	ti, err = p.certInfo(host, st)
 	return ti, true, err
+}
+
+// mailOldTLS is the TLSInfo.Problem of a server that has nothing newer than TLS 1.1.
+const mailOldTLS = "old-version"
+
+// oldTLSOnly reports whether a handshake that asked for TLS 1.2 or later failed because the
+// server has only older versions: it refuses, or answers with an old one. crypto/tls has no
+// typed error for either; TestMailServerWithOnlyOldTLS and TestOldTLSOnly notice a new wording.
+func oldTLSOnly(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "tls: protocol version not supported") || strings.Contains(s, "tls: server selected unsupported protocol version")
 }
 
 // mailServers checks the domain's mail servers that are its own; a provider's are not contacted.
@@ -146,6 +169,9 @@ func mailTLSProblem(ti *TLSInfo, offered, strict bool) (sev, what string) {
 	}
 	if ti.Problem == "" {
 		return "", ""
+	}
+	if ti.Problem == mailOldTLS {
+		return "low", "only offers encryption older than TLS 1.2, which is out of date and weak. Up-to-date senders refuse it, so their mail may arrive unencrypted or not at all."
 	}
 	why := ti.ProblemText
 	if ti.Problem == "expired" {

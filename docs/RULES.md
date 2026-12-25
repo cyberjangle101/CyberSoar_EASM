@@ -91,7 +91,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-TLS-011 | Default certificate reveals internal host names | `tls-sni-hostname-leak` | Active: connects to the organisation's own servers (opt-in) | Low |
 | EASM-TLS-012 | Certificate issued by an authority your CAA record does not allow | `ct-unauthorized-ca` | Passive: public sources (OSINT) | High |
 | EASM-TLS-013 | New host appeared in Certificate Transparency and is live | `shadow-it-ct-subdomain` | Passive: public sources (OSINT) | Medium when the active web check reached a web service on it, otherwise Low |
-| EASM-TLS-014 | Mail server encryption is missing or its certificate fails | `mail-server-tls` | Active: connects to the organisation's own servers (opt-in) | Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low |
+| EASM-TLS-014 | Mail server encryption is missing, out of date or its certificate fails | `mail-server-tls` | Active: connects to the organisation's own servers (opt-in) | Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2) |
 | EASM-WEB-001 | Login portal or admin console is public | `login-portal` | Active: connects to the organisation's own servers (opt-in) | Per product (see login portals): High for infrastructure consoles, Medium for remote-access gateways, webmail/SSO and monitoring or collaboration tools, Low for website sign-ins |
 | EASM-WEB-002 | Sensitive file or page is publicly readable | `exposed-path` | Active: connects to the organisation's own servers (opt-in) | Per file: High, Medium or Low (see sensitive files) |
 | EASM-WEB-003 | Default web server page is public | `default-page` | Active: connects to the organisation's own servers (opt-in) | Low |
@@ -616,15 +616,15 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Why it matters:** A certificate was issued for a name nobody had seen before, and the name is live. That is someone publishing a new service under your domain, which may not have been reviewed for security or may not be yours at all.
 * **What to do:** Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, accept the risk on the finding.
 
-### EASM-TLS-014: Mail server encryption is missing or its certificate fails
+### EASM-TLS-014: Mail server encryption is missing, out of date or its certificate fails
 
 * **Finding type:** `mail-server-tls`
 * **Collection:** Active: connects to the organisation's own servers (opt-in)
-* **Triggered when:** A mail server named in the domain's MX records, on the organisation's own addresses, does not offer STARTTLS on port 25, or presents a certificate that is expired, untrusted or for another name. No message is offered. Nothing is reported when port 25 cannot be reached.
-* **Severity:** Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low
+* **Triggered when:** A mail server named in the domain's MX records, on the organisation's own addresses, does not offer STARTTLS on port 25, offers only encryption older than TLS 1.2, or presents a certificate that is expired, untrusted or for another name. No message is offered. Nothing is reported when port 25 cannot be reached.
+* **Severity:** Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2)
 * **Evidence:** Active check: a STARTTLS handshake on port 25 of your own mail servers
 * **Why it matters:** Without encryption, mail sent to you can be read or changed on the way. With a certificate that fails checks, senders cannot tell your server from an impostor, and those that enforce MTA-STS do not deliver.
-* **What to do:** Turn on STARTTLS and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.
+* **What to do:** Turn on STARTTLS with TLS 1.2 or later, and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.
 
 ## Web exposure
 

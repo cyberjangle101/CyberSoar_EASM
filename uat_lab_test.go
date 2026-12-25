@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"github.com/miekg/dns"
 	"net"
@@ -117,6 +118,12 @@ func TestLab(t *testing.T) {
 		var nd net.Dialer
 		return nd.DialContext(ctx, "tcp", addr)
 	}
+
+	// Active checks reach the lab only: acme-corp.test's mail server encrypts, but with TLS 1.0.
+	l := &webLab{t: t, h: h, ca: newTestCA(t), routes: map[string]string{}}
+	old := l.ca.leaf(t, -time.Hour, 90*24*time.Hour, "mail.acme-corp.test")
+	l.smtpLab("203.0.113.11", []string{"STARTTLS"}, &old, tls.VersionTLS10)
+	l.setProber()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:18100")
 	if err != nil {
