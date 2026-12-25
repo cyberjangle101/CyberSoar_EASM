@@ -84,7 +84,7 @@ func (p *Prober) mailTLS(ctx context.Context, host, ip string) (ti *TLSInfo, off
 	if _, err := ask("STARTTLS", "220"); err != nil {
 		return nil, true, err
 	}
-	tc := tls.Client(c, &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec // the certificate is judged by certInfo, so a bad one can be reported // nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification -- intentional, see CLAUDE.md
+	tc := tls.Client(c, &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec // the certificate is judged by certInfo, so a bad one can be reported // nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification, problem-based-packs.insecure-transport.go-stdlib.disallow-old-tls-versions.disallow-old-tls-versions -- intentional, as in probe.go: an old server must still answer so its certificate can be judged, and only QUIT is sent
 	if err := tc.HandshakeContext(ctx); err != nil {
 		return nil, true, err
 	}
