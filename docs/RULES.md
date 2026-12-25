@@ -74,6 +74,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-MAIL-021 | DMARC record is not valid | `email-auth/dmarc-invalid` | Passive: DNS | Medium |
 | EASM-MAIL-022 | DMARC reports go to a domain anyone can register | `email-auth/dmarc-report-takeover` | Passive: DNS | Medium |
 | EASM-MAIL-023 | DMARC reports are not accepted by their destination | `email-auth/dmarc-reports-refused` | Passive: DNS | Low |
+| EASM-MAIL-024 | DKIM key depends on a domain anyone can register | `email-auth/dkim-takeover` | Passive: DNS | High when the domain is not registered, Medium when it is registered but withdrawn from DNS |
 | EASM-TLS-001 | TLS certificate has expired | `tls-expired` | Active: connects to the organisation's own servers (opt-in) | High |
 | EASM-TLS-002 | TLS certificate expires soon | `tls-expiring` | Active: connects to the organisation's own servers (opt-in) | High within 7 days, Medium within 30 |
 | EASM-TLS-003 | TLS certificate does not match the host name | `tls-hostname` | Active: connects to the organisation's own servers (opt-in) | Medium |
@@ -87,6 +88,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-TLS-011 | Default certificate reveals internal host names | `tls-sni-hostname-leak` | Active: connects to the organisation's own servers (opt-in) | Low |
 | EASM-TLS-012 | Certificate issued by an authority your CAA record does not allow | `ct-unauthorized-ca` | Passive: public sources (OSINT) | High |
 | EASM-TLS-013 | New host appeared in Certificate Transparency and is live | `shadow-it-ct-subdomain` | Passive: public sources (OSINT) | Medium when the active web check reached a web service on it, otherwise Low |
+| EASM-TLS-014 | Mail server encryption is missing or its certificate fails | `mail-server-tls` | Active: connects to the organisation's own servers (opt-in) | Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low |
 | EASM-WEB-001 | Login portal or admin console is public | `login-portal` | Active: connects to the organisation's own servers (opt-in) | Per product (see login portals): High for infrastructure consoles, Medium for remote-access gateways, webmail/SSO and monitoring or collaboration tools, Low for website sign-ins |
 | EASM-WEB-002 | Sensitive file or page is publicly readable | `exposed-path` | Active: connects to the organisation's own servers (opt-in) | Per file: High, Medium or Low (see sensitive files) |
 | EASM-WEB-003 | Default web server page is public | `default-page` | Active: connects to the organisation's own servers (opt-in) | Low |
@@ -101,8 +103,9 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-WEB-012 | API key or secret in a public web page | `secret-in-page` | Active: connects to the organisation's own servers (opt-in) | High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key |
 | EASM-WEB-013 | Files that should not be public were archived from your site | `archived-exposure` | Passive: public sources (OSINT) | Medium for configuration or secrets files and database dumps or backups; Low for log files, admin or diagnostic pages, compressed archives and spreadsheets; Info for documents |
 | EASM-WEB-014 | Web server runs software that is no longer supported | `outdated-software` | Active: connects to the organisation's own servers (opt-in) | Medium |
+| EASM-WEB-015 | Web page uses a JavaScript library with a known hole | `vulnerable-js-library` | Active: connects to the organisation's own servers (opt-in) | Medium or Low, by the hole (see vulnerable JavaScript libraries) |
 
-84 rules.
+87 rules.
 
 ## DNS and domain
 
@@ -468,6 +471,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Why it matters:** Mail receivers check that another organisation agreed to take your reports. Without that record most send nothing, so you do not see who sends mail as your domain.
 * **What to do:** Ask the reporting service to authorise your domain, or publish v=DMARC1 at the name shown if you run the receiving domain. Or use an address on your own domain.
 
+### EASM-MAIL-024: DKIM key depends on a domain anyone can register
+
+* **Finding type:** `email-auth/dkim-takeover`
+* **Collection:** Passive: DNS
+* **Triggered when:** A DKIM key at a common selector name (see DKIM selectors) is a CNAME to a name on another domain that has no DNS delegation (NXDOMAIN; RDAP tells unregistered from on hold).
+* **Severity:** High when the domain is not registered, Medium when it is registered but withdrawn from DNS
+* **Evidence:** DNS resolvers (the CNAME at common DKIM selector names), then DNS and RDAP for the domain it points at
+* **Why it matters:** Receivers trust mail signed with the key found through this alias. Whoever registers the lapsed domain chooses that key, so they can send mail as you that passes DKIM and DMARC.
+* **What to do:** Delete the DKIM alias from your DNS. It usually belongs to a mail service you no longer use.
+
 ## TLS and HTTPS
 
 ### EASM-TLS-001: TLS certificate has expired
@@ -599,6 +612,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** Certificate Transparency logs (crt.sh, CertSpotter), DNS, and the active web check where enabled
 * **Why it matters:** A certificate was issued for a name nobody had seen before, and the name is live. That is someone publishing a new service under your domain, which may not have been reviewed for security or may not be yours at all.
 * **What to do:** Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, accept the risk on the finding.
+
+### EASM-TLS-014: Mail server encryption is missing or its certificate fails
+
+* **Finding type:** `mail-server-tls`
+* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Triggered when:** A mail server named in the domain's MX records, on the organisation's own addresses, does not offer STARTTLS on port 25, or presents a certificate that is expired, untrusted or for another name. No message is offered. Nothing is reported when port 25 cannot be reached.
+* **Severity:** Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low
+* **Evidence:** Active check: a STARTTLS handshake on port 25 of your own mail servers
+* **Why it matters:** Without encryption, mail sent to you can be read or changed on the way. With a certificate that fails checks, senders cannot tell your server from an impostor, and those that enforce MTA-STS do not deliver.
+* **What to do:** Turn on STARTTLS and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.
 
 ## Web exposure
 
@@ -741,6 +764,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** Active check: the Server and X-Powered-By response headers
 * **Why it matters:** The vendor no longer fixes security holes in this version, so every one found since stays open, and the server tells attackers which version to look up.
 * **What to do:** Upgrade to a supported version. If a hosting provider or extended-support contract still patches it, accept the risk with that reason. Hiding the header does not fix the software.
+
+### EASM-WEB-015: Web page uses a JavaScript library with a known hole
+
+* **Finding type:** `vulnerable-js-library`
+* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Triggered when:** The home page loads a listed library in a version with a published security hole. The version comes from the script's address, or from the banner in up to five of the site's own scripts (read when the storage or sensitive-path checks are on). Scripts on other hosts are judged by address only.
+* **Severity:** Medium or Low, by the hole (see vulnerable JavaScript libraries)
+* **Evidence:** Active check: script addresses on the home page and the banners in the site's own scripts
+* **Why it matters:** Attackers look for pages with these versions. Where the page passes visitor input to the affected function, they can run their own script in a visitor's browser, steal the session or change what the page shows.
+* **What to do:** Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.
 
 ## Cloud and storage
 
@@ -1133,6 +1166,24 @@ Reported from the day after the date.
 | OpenSSL | 1.1.0 | 2019-09-11 |
 | OpenSSL | 1.1.1 | 2023-09-11 |
 
+### Vulnerable JavaScript libraries (EASM-WEB-015)
+
+| Library | Versions | Severity | Hole |
+|---|---|---|---|
+| jQuery | 1.0.3 up to, not including, 3.5.0 | medium | CVE-2020-11023: cross-site scripting, known to be exploited |
+| jQuery UI | before 1.13.2 | low | CVE-2022-31160: cross-site scripting |
+| Bootstrap | before 3.4.1 | low | CVE-2019-8331: cross-site scripting |
+| Bootstrap | 4.0.0 up to, not including, 4.3.1 | low | CVE-2019-8331: cross-site scripting |
+| AngularJS | before 1.8.0 | medium | CVE-2020-7676: cross-site scripting |
+| Moment.js | 2.18.0 up to, not including, 2.29.4 | low | CVE-2022-31129: a long date can freeze the page |
+| Lodash | before 4.17.21 | low | CVE-2021-23337: code injection through templates |
+| Underscore.js | 1.3.2 up to, not including, 1.12.1 | low | CVE-2021-23358: code injection through templates |
+| Handlebars | before 4.7.7 | medium | CVE-2021-23369: code injection through templates |
+| DOMPurify | before 3.2.4 | medium | CVE-2025-26791: its cross-site scripting filter can be bypassed |
+| TinyMCE | before 5.11.0 | medium | CVE-2024-38356: cross-site scripting |
+| TinyMCE | 6.0.0 up to, not including, 6.8.4 | medium | CVE-2024-38356: cross-site scripting |
+| TinyMCE | 7.0.0 up to, not including, 7.2.0 | medium | CVE-2024-38356: cross-site scripting |
+
 ### API schema paths (EASM-WEB-006)
 
 On hosts named like developer or test systems every one of these is Low.
@@ -1412,7 +1463,7 @@ A certificate is compared with CAA only when its issuer is recognised here; othe
 | `cockroachlabs.cloud` | CockroachDB Cloud |
 | `planetscale.com` | PlanetScale |
 
-### DKIM selectors tried (EASM-MAIL-012)
+### DKIM selectors tried (EASM-MAIL-012, EASM-MAIL-024)
 
 `default`, `google`, `selector1`, `selector2`, `k1`, `k2`, `k3`, `s1`, `s2`, `mail`, `dkim`, `smtp`, `mandrill`, `mxvault`, `everlytickey1`, `cm`, `zendesk1`, `mimecast20190104`
 

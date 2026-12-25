@@ -147,7 +147,9 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 			mu.Lock()
 			if wr.Reached {
 				d.results = append(d.results, wr)
-				d.scopes[webScope(j.host, j.port)] = true
+				if !wr.Partial {
+					d.scopes[webScope(j.host, j.port)] = true
+				}
 			}
 			mu.Unlock()
 		}(j)
@@ -372,6 +374,9 @@ func (s *Scanner) applyActive(tx *Tx, root string, d *activeData, now string, em
 		}
 		for _, o := range outdatedSoftware(time.Now(), wr.Server, wr.Powered) {
 			raise(k("outdated-software", strings.ToLower(o.Product)), "outdated-software", "medium", wr.Host, fmt.Sprintf("%s says it runs %s.", wr.URL(), o.Detail), "")
+		}
+		for _, j := range wr.OldJS {
+			raise(k("vulnerable-js-library", j.Slug), "vulnerable-js-library", j.Severity, wr.Host, fmt.Sprintf("%s uses %s.", wr.URL(), j.Detail), "")
 		}
 		for _, h := range wr.Hits {
 			raise(k("exposed-path", h.Path), "exposed-path", h.Severity, wr.Host, fmt.Sprintf("%s%s: %s.", strings.TrimSuffix(wr.URL(), "/"), h.Path, h.Why), "")

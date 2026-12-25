@@ -12,7 +12,7 @@ import (
 )
 
 // The network-service and cloud-endpoint checks that run after the web checks, inside the
-// active checks: EASM-EXP-006, -008, -009, -010, EASM-DNS-010, -011, EASM-TLS-010 and
+// active checks: EASM-EXP-006, -008, -009, -010, EASM-DNS-010, -011, EASM-TLS-010, -014 and
 // EASM-CLOUD-006, -007. Findings are computed here and raised by applyActive.
 
 // netKeyIP makes an address safe inside a colon-separated finding key.
@@ -73,12 +73,19 @@ func endpointKind(names []string, list []struct{ suffix, name string }) string {
 func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*HostResult, wildcard map[string]struct{},
 	asns map[string]*ASNInfo, intel *intelData, d *activeData, pr *Prober) {
 	cfg := s.cfg.Active
+	late := map[string]*ASNInfo{} // owners looked up here
 	owned := func(ip string) bool {
 		if !pr.allow(net.ParseIP(ip)) {
 			return false
 		}
 		if t.hasOwnershipRules() && !cfg.Foreign {
 			info := asns[ip]
+			if info == nil { // a nameserver or mail server that is not itself a monitored host
+				if _, asked := late[ip]; !asked {
+					late[ip] = s.asn.LookupMany(ctx, []string{ip})[ip]
+				}
+				info = late[ip]
+			}
 			return info != nil && t.owns(info)
 		}
 		return true
@@ -188,6 +195,8 @@ func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*
 				}
 			}
 		}
+
+		s.mailServers(ctx, t, results, owned, d, pr, add)
 
 		// Web services: NTLM details, weak ciphers, cloud endpoints.
 		for _, wr := range d.results {

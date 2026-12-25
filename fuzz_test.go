@@ -10,6 +10,7 @@ package main
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -109,6 +110,8 @@ func FuzzCymruAndEmailPolicy(f *testing.F) {
 	f.Add("v=spf1 include:_spf.google.com ~all")
 	f.Add("v=DMARC1; p=none; rua=mailto:a@b.c")
 	f.Add("v=DMARC1;p=reject;rua=mailto:x@reports.example!10m,https://a;ruf=mailto:@")
+	f.Add(`<script src="https://cdn.test/jquery@3.4.1/dist/jquery.min.js"></script>/*! jQuery v3.4.1`)
+	f.Add("250-mail.test\r\n250-SIZE 1\r\n250 STARTTLS\r\n")
 	f.Add("Apache/2.2.15 (CentOS) OpenSSL/1.0.1e PHP/5.3.3")
 	f.Fuzz(func(t *testing.T, s string) {
 		if asn, prefix, _, err := parseCymruOrigin(s); err == nil && (asn < 0 || strings.Contains(prefix, "|")) {
@@ -121,6 +124,11 @@ func FuzzCymruAndEmailPolicy(f *testing.F) {
 				t.Fatalf("report domain %q", d)
 			}
 		}
+		_ = vulnerableJS(append(jsInPage([]byte(s)), jsInScript([]byte(s), "x")...))
+		if u, ok := jsFromURL(s); ok && (u.Slug == "" || u.Version == "") {
+			t.Fatalf("empty library from %q", s)
+		}
+		_, _, _ = smtpReply(bufio.NewReader(strings.NewReader(s)))
 		for _, o := range outdatedSoftware(time.Now(), s, s) {
 			if o.Product == "" || o.Detail == "" {
 				t.Fatalf("empty product from %q", s)

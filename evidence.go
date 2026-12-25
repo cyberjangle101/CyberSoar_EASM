@@ -103,7 +103,7 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 			l = append(l, crt, EvidenceLink{"Google public DNS (JSON)", "https://dns.google/resolve?type=CAA&name=" + e, "the CAA record that applies"})
 		case f.Kind == "shadow-it-ct-subdomain":
 			l = append(l, crt, EvidenceLink{"The site", "https://" + d + "/", "open the new service"})
-		case f.Kind == "email-auth":
+		case f.Kind == "email-auth", f.Kind == "mail-server-tls":
 			l = append(l, EvidenceLink{"MXToolbox lookup", "https://mxtoolbox.com/SuperTool.aspx?action=mx%3a" + e, "mail and DNS records as seen from the internet"})
 		case f.Kind == "dangling-cname", f.Kind == "subdomain-takeover":
 			l = append(l, EvidenceLink{"Google public DNS (JSON)", "https://dns.google/resolve?type=CNAME&name=" + e, "the CNAME record as published"})
@@ -111,7 +111,7 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 			l = append(l, EvidenceLink{"securityheaders.com", "https://securityheaders.com/?followRedirects=on&q=" + e, "the response headers as seen from the internet"})
 		case f.Kind == "no-security-txt":
 			l = append(l, EvidenceLink{"security.txt on the site", "https://" + d + "/.well-known/security.txt", "the file the finding says is missing"})
-		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "outdated-software", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
+		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "outdated-software", f.Kind == "vulnerable-js-library", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
 			l = append(l, EvidenceLink{"The site", "https://" + d + "/", "open the page the finding is about"})
 		case f.Kind == "archived-exposure":
 			l = append(l, EvidenceLink{"Wayback Machine", "https://web.archive.org/web/*/" + url.PathEscape(d) + "/*", "every archived URL on this host"})

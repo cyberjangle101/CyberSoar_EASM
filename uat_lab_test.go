@@ -45,6 +45,7 @@ func TestLab(t *testing.T) {
 		"intranet.acme-corp.test. 60 IN A 10.0.0.5",
 		"staging.acme-corp.test. 60 IN CNAME acme-staging.herokuapp.com.",
 		"old-shop.acme-corp.test. 60 IN CNAME shop-legacy.example.net.",
+		"k2._domainkey.acme-corp.test. 60 IN CNAME dkim.old-newsletter.test.",
 		`_dmarc.acme-corp.test. 60 IN TXT "v=DMARC1; p=none"`,
 	} {
 		d.add(t, rr)

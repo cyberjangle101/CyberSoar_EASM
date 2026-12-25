@@ -137,6 +137,8 @@ type WebResult struct {
 	SecTxt     string       // apex and www over HTTPS only: "present", "missing", or "" (not checked)
 	Storage    []storageRef // cloud storage the home page and the site's own scripts link to (EASM-CLOUD-001, -002, -008)
 	Secrets    []secretHit  // API keys and other secrets in them, masked (EASM-WEB-012)
+	OldJS      []jsProblem  // libraries with published holes (EASM-WEB-015)
+	Partial    bool         // a script could not be fetched, so nothing on this page may be resolved
 	Takeover   string       // the unclaimed service page shown, e.g. "GitHub Pages via x.github.io" ("" = none)
 	rootBody   []byte       // the home page, kept only until the takeover check has run
 	BodyHash   string
@@ -237,7 +239,24 @@ func (p *Prober) tlsInfo(ctx context.Context, host, ip string, port int) (*TLSIn
 		return nil, err
 	}
 	defer func() { _ = c.Close() }()
-	st := c.ConnectionState()
+	ti, err := p.certInfo(host, c.ConnectionState())
+	if err != nil {
+		return nil, err
+	}
+	// Which old protocol versions does it still speak?
+	ti.LegacyKnown = true
+	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {
+		lc, err := p.handshake(ctx, host, ip, port, v, v)
+		if err == nil {
+			_ = lc.Close()
+			ti.Legacy = append(ti.Legacy, tlsVersionName(v))
+		}
+	}
+	return ti, nil
+}
+
+// certInfo judges the certificate a server presented for host.
+func (p *Prober) certInfo(host string, st tls.ConnectionState) (*TLSInfo, error) {
 	if len(st.PeerCertificates) == 0 {
 		return nil, errors.New("no certificate presented")
 	}
@@ -259,15 +278,6 @@ func (p *Prober) tlsInfo(ctx context.Context, host, ip string, port int) (*TLSIn
 	_, verr := leaf.Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter, Roots: p.roots, CurrentTime: time.Now()})
 	if verr != nil {
 		ti.Problem, ti.ProblemText = classifyCertError(verr, leaf)
-	}
-	// Which old protocol versions does it still speak?
-	ti.LegacyKnown = true
-	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {
-		lc, err := p.handshake(ctx, host, ip, port, v, v)
-		if err == nil {
-			_ = lc.Close()
-			ti.Legacy = append(ti.Legacy, tlsVersionName(v))
-		}
 	}
 	return ti, nil
 }
@@ -596,8 +606,12 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 	if root.Status >= 200 && root.Status < 300 && strings.Contains(strings.ToLower(root.Header.Get("Content-Type")), "html") {
 		wr.NoHeaders, wr.NoFrameOpt = missingHeaders(root.Header)
 		wr.Scripts = scriptHosts(root.Body, host)
+		js := jsInPage(root.Body)
 		if p.cfg.Buckets || p.cfg.Paths {
-			for _, a := range p.pageAssets(ctx, wr, root.Body) {
+			for i, a := range p.pageAssets(ctx, wr, root.Body) {
+				if i > 0 { // the first is the page itself
+					js = append(js, jsInScript(a.Body, a.Where)...)
+				}
 				if p.cfg.Buckets {
 					wr.Storage = append(wr.Storage, pageStorage(a.Body, a.Where)...)
 				}
@@ -606,6 +620,7 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 				}
 			}
 		}
+		wr.OldJS = vulnerableJS(js)
 	}
 	if d := versionHeaders(root.Header); d != "" {
 		wr.Debug = append(wr.Debug, PathHit{Path: "/", Why: d, Severity: "low"})

@@ -20,6 +20,9 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 * **Mail policies that only look valid.** An SPF record with no ending, an included record that lets anyone send, and a DMARC record that is published twice or has no usable policy are now reported. They used to pass.
 * **Unsupported server software, seen first-hand.** With active checks on, a PHP, IIS, Apache or OpenSSL version past its support date is reported from the server's own headers, without needing Shodan.
 * **More exposed files.** 18 more are looked for: other copies of `.env` and `wp-config.php`, Git, Docker, Kubernetes and SSH credentials, Terraform state, site backups, application logs, Adminer and the Spring Boot memory dump (which is never downloaded).
+* **DKIM keys on lapsed domains.** A DKIM alias left behind for an old mail service is reported when its domain is unregistered: whoever buys it could sign mail as you.
+* **Your mail servers' encryption.** With active checks on, your own mail servers are asked for encryption on port 25, and a missing or failing certificate is reported. Many networks block outgoing port 25; nothing is reported then.
+* **JavaScript libraries with known holes.** Old versions of jQuery, Bootstrap, AngularJS and seven other libraries on your home pages are reported, with the version that fixes them.
 * **Confirmation questions that never appeared.** Installing or removing a certificate and changing the web address now ask first, as they were meant to.
 * **Garbled characters fixed.** *Assets* showed `→`, `…` and `—` as stray letters in the details of host names, addresses and certificates.
 

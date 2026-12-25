@@ -156,6 +156,20 @@ func renderRules() string {
 	}
 	w("\n")
 
+	w("### Vulnerable JavaScript libraries (EASM-WEB-015)\n\n| Library | Versions | Severity | Hole |\n|---|---|---|---|\n")
+	for _, l := range jsLibraries {
+		for _, v := range jsVulns {
+			if v.Slug == l.Slug {
+				r := "before " + v.Below
+				if v.From != "" {
+					r = v.From + " up to, not including, " + v.Below
+				}
+				w("| %s | %s | %s | %s: %s |\n", l.Name, r, v.Severity, v.CVE, v.What)
+			}
+		}
+	}
+	w("\n")
+
 	w("### API schema paths (EASM-WEB-006)\n\nOn hosts named like developer or test systems every one of these is Low.\n\n| Path | Severity | What it exposes |\n|---|---|---|\n")
 	for _, p := range schemaPaths {
 		w("| `%s` | %s | %s |\n", p.Path, titleCase(p.Severity), cell(p.Why))
@@ -253,7 +267,7 @@ func renderRules() string {
 	}
 	w("\n")
 
-	w("### DKIM selectors tried (EASM-MAIL-012)\n\n`%s`\n\n", strings.Join(commonSelectors, "`, `"))
+	w("### DKIM selectors tried (EASM-MAIL-012, EASM-MAIL-024)\n\n`%s`\n\n", strings.Join(commonSelectors, "`, `"))
 
 	w("### Look-alike techniques (EASM-BRAND-001)\n\n")
 	w("Variations are generated locally and only looked up in DNS:\n\n")

@@ -134,13 +134,34 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 
 	// ---- DKIM (only meaningful for a domain that handles mail)
 	if mailDomain && ctx.Err() == nil {
-		found, failed := 0, 0
+		found, failed, aliasOK := 0, 0, true
 		for _, sel := range commonSelectors {
 			name := sel + "._domainkey." + root
-			txts, nx, err := s.res.TXT(ctx, name)
+			in, err := s.res.query(ctx, name, dns.TypeTXT)
 			if err != nil {
 				failed++
 				continue
+			}
+			nx, txts := in.Rcode == dns.RcodeNameError, collectRRs(in, cleanName(name), dns.TypeTXT)
+			// The key is often an alias into the mail provider's domain. If that domain has lapsed,
+			// whoever registers it can publish their own key there and sign mail as this domain.
+			for _, rr := range in.Answer {
+				c, ok := rr.(*dns.CNAME)
+				if !ok {
+					continue
+				}
+				dom, ok := registrableOf(c.Target)
+				if !ok || dom == own {
+					continue
+				}
+				switch s.registration(ctx, dom, reg) {
+				case regUnregistered:
+					m.add(root, "dkim-takeover", "high", fmt.Sprintf("the DKIM key %s is an alias to %s, on a domain nobody has registered (%s). Anyone can register it, publish their own key there and sign mail as %s", name, cleanName(c.Target), dom, root))
+				case regHeld:
+					m.add(root, "dkim-takeover", "medium", fmt.Sprintf("the DKIM key %s is an alias to %s, and %s is registered but no longer published in DNS (expired or on hold). If it lapses, anyone can register it and sign mail as %s", name, cleanName(c.Target), dom, root))
+				case regUnknown:
+					aliasOK = false
+				}
 			}
 			if nx || len(txts) == 0 {
 				// A CNAME to the provider's key also counts; the resolver follows it when it exists.
@@ -158,6 +179,9 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 		}
 		if failed == 0 {
 			m.did(root, "dkim-not-found")
+			if aliasOK {
+				m.did(root, "dkim-takeover")
+			}
 		}
 		m.did(root, "dkim-weak-key", "dkim-short-key")
 		if found > 0 && failed > 0 {

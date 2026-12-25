@@ -86,7 +86,11 @@ func (p *Prober) pageAssets(ctx context.Context, wr *WebResult, home []byte) []p
 		}
 		n++
 		js, err := p.fetchLimit(ctx, wr.Scheme, wr.Host, wr.IP, wr.Port, u.Path, 4<<20)
-		if err != nil || js.Status != 200 {
+		if err != nil {
+			wr.Partial = true
+			continue
+		}
+		if js.Status != 200 {
 			continue
 		}
 		out = append(out, pageAsset{strings.TrimSuffix(wr.URL(), "/") + u.Path, js.Body})

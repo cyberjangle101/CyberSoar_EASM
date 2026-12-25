@@ -85,7 +85,7 @@ All of these are on by default.
 
 ## Active checks of your hosts
 
-Off by default (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443 it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
+Off by default (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443, port 53 of your own nameservers and port 25 of your own mail servers, it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
 
 | Destination | Protocol and port | What for | Controlled by |
 |---|---|---|---|
@@ -94,6 +94,7 @@ Off by default (**Settings → Active checks → Run active checks during scans*
 | Your hosts' addresses | TCP 21, 2375, 5000, 5601, 5984, 6379, 6443, 8123, 8500, 8983, 9090, 9200, 10250, 10255, 11211, 27017, where exposure data reports them open | Whether FTP, Docker, Docker registry, Kibana, CouchDB, Redis, Kubernetes, ClickHouse, Consul, Solr, Prometheus, Elasticsearch, kubelet, Memcached or MongoDB answer without a password | `active_services` |
 | Your hosts' addresses | UDP 53, where exposure data reports 53 open | Open resolver test (one recursive question for `example.com`) | `active_services` |
 | Your domain's own nameservers (those on your networks) | TCP 53 | Zone transfer (AXFR) test | `active_services` |
+| Your domain's own mail servers (MX hosts on your networks) | TCP 25 | Whether they offer encryption (STARTTLS), and their certificate. No message is offered | `active_services` |
 | Your web services found above | Their own TCP ports | Weak TLS ciphers, NTLM details, CDN origin bypass | `active_services` (origin bypass also needs `cloud_ranges_enabled`) |
 | Your hosts' addresses | UDP 161 | SNMP with the default communities `public` and `private` | `active_snmp` (off by default, even with active checks on) |
 | `*.s3.amazonaws.com`, `storage.googleapis.com`, `*.digitaloceanspaces.com`, `*.aliyuncs.com`, `*.blob.core.windows.net`, `firebasestorage.googleapis.com`, `*.firebaseio.com` | HTTPS, TCP 443 | Whether storage your DNS names or pages point to is public or missing | `active_buckets` |

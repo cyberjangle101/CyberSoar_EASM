@@ -170,6 +170,18 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "The server tells browsers that any site may read its responses on behalf of the visitor, cookies included. A malicious page a signed-in user visits can then read their data from this service.",
 		Solution: "Compare the Origin header against an allow-list of your own sites instead of echoing it back, and only send Access-Control-Allow-Credentials: true for those origins.",
 	},
+	"vulnerable-js-library": {
+		Title:    "Web page uses a JavaScript library with a known hole",
+		Source:   "Active check: script addresses on the home page and the banners in the site's own scripts",
+		Risk:     "Attackers look for pages with these versions. Where the page passes visitor input to the affected function, they can run their own script in a visitor's browser, steal the session or change what the page shows.",
+		Solution: "Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.",
+	},
+	"mail-server-tls": {
+		Title:    "Mail server encryption is missing or its certificate fails",
+		Source:   "Active check: a STARTTLS handshake on port 25 of your own mail servers",
+		Risk:     "Without encryption, mail sent to you can be read or changed on the way. With a certificate that fails checks, senders cannot tell your server from an impostor, and those that enforce MTA-STS do not deliver.",
+		Solution: "Turn on STARTTLS and install a certificate from a public authority that covers the name in the MX record. Renew it automatically.",
+	},
 	"outdated-software": {
 		Title:    "Web server runs software that is no longer supported",
 		Source:   "Active check: the Server and X-Powered-By response headers",
@@ -484,6 +496,12 @@ var findingCatalog = map[string]FindingInfo{
 		Source:   "DNS resolvers (TXT at <domain>._report._dmarc.<report domain>)",
 		Risk:     "Mail receivers check that another organisation agreed to take your reports. Without that record most send nothing, so you do not see who sends mail as your domain.",
 		Solution: "Ask the reporting service to authorise your domain, or publish v=DMARC1 at the name shown if you run the receiving domain. Or use an address on your own domain.",
+	},
+	"email-auth/dkim-takeover": {
+		Title:    "DKIM key depends on a domain anyone can register",
+		Source:   "DNS resolvers (the CNAME at common DKIM selector names), then DNS and RDAP for the domain it points at",
+		Risk:     "Receivers trust mail signed with the key found through this alias. Whoever registers the lapsed domain chooses that key, so they can send mail as you that passes DKIM and DMARC.",
+		Solution: "Delete the DKIM alias from your DNS. It usually belongs to a mail service you no longer use.",
 	},
 	"email-auth/no-dmarc": {
 		Title:    "No DMARC record",
