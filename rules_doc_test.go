@@ -146,6 +146,16 @@ func renderRules() string {
 	}
 	w("\n")
 
+	w("### Unsupported server software (EASM-WEB-014)\n\nReported from the day after the date.\n\n| Product | Version | Support ends |\n|---|---|---|\n")
+	for _, e := range supportEnds {
+		v := e.Branch
+		if e.Note != "" {
+			v += " (" + e.Note + ")"
+		}
+		w("| %s | %s | %s |\n", e.Product, v, e.Until)
+	}
+	w("\n")
+
 	w("### API schema paths (EASM-WEB-006)\n\nOn hosts named like developer or test systems every one of these is Low.\n\n| Path | Severity | What it exposes |\n|---|---|---|\n")
 	for _, p := range schemaPaths {
 		w("| `%s` | %s | %s |\n", p.Path, titleCase(p.Severity), cell(p.Why))

@@ -16,6 +16,10 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 * **Easier to use without a mouse or with a screen reader.** Links in text are underlined, wide tables can be scrolled from the keyboard, and the account button has a name on phones.
 * **Your logo and colour on the report.** *Settings → Report branding* puts them at the top of the PDF report. Text stays readable whichever colour you choose.
 * **Time to fix.** The report shows, for each severity, how long fixes typically take, the oldest open finding and how many are overdue. Set the days allowed under *Settings → Time to fix*; until you do, only findings with a due date can be overdue.
+* **Mail policies that depend on someone else's domain.** The agent now follows everything your SPF and DMARC records point at, and reports a domain nobody has registered (whoever registers it can send mail as you, or read your DMARC reports), an SPF include with no record behind it, and report addresses that do not accept your reports.
+* **Mail policies that only look valid.** An SPF record with no ending, an included record that lets anyone send, and a DMARC record that is published twice or has no usable policy are now reported. They used to pass.
+* **Unsupported server software, seen first-hand.** With active checks on, a PHP, IIS, Apache or OpenSSL version past its support date is reported from the server's own headers, without needing Shodan.
+* **More exposed files.** 18 more are looked for: other copies of `.env` and `wp-config.php`, Git, Docker, Kubernetes and SSH credentials, Terraform state, site backups, application logs, Adminer and the Spring Boot memory dump (which is never downloaded).
 * **Confirmation questions that never appeared.** Installing or removing a certificate and changing the web address now ask first, as they were meant to.
 * **Garbled characters fixed.** *Assets* showed `→`, `…` and `—` as stray letters in the details of host names, addresses and certificates.
 

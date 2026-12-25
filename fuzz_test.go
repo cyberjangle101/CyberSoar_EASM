@@ -108,12 +108,24 @@ func FuzzCymruAndEmailPolicy(f *testing.F) {
 	f.Add("13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11")
 	f.Add("v=spf1 include:_spf.google.com ~all")
 	f.Add("v=DMARC1; p=none; rua=mailto:a@b.c")
+	f.Add("v=DMARC1;p=reject;rua=mailto:x@reports.example!10m,https://a;ruf=mailto:@")
+	f.Add("Apache/2.2.15 (CentOS) OpenSSL/1.0.1e PHP/5.3.3")
 	f.Fuzz(func(t *testing.T, s string) {
 		if asn, prefix, _, err := parseCymruOrigin(s); err == nil && (asn < 0 || strings.Contains(prefix, "|")) {
 			t.Fatalf("bad parse: %d %q", asn, prefix)
 		}
 		_ = spfIssues([]string{s})
 		_ = dmarcIssues([]string{s})
+		for _, d := range reportDomains(s) {
+			if d == "" || strings.ContainsAny(d, " /@:") {
+				t.Fatalf("report domain %q", d)
+			}
+		}
+		for _, o := range outdatedSoftware(time.Now(), s, s) {
+			if o.Product == "" || o.Detail == "" {
+				t.Fatalf("empty product from %q", s)
+			}
+		}
 		_ = cpeName(s)
 		_ = Hint(s)
 		_ = truncate(s, 5)

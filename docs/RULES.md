@@ -69,6 +69,11 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-MAIL-016 | No TLS reporting address | `email-auth/no-tls-rpt` | Passive: DNS | Low |
 | EASM-MAIL-017 | MTA-STS policy is published but unusable | `email-auth/mta-sts-broken` | Active: connects to the organisation's own servers (opt-in) | Medium |
 | EASM-MAIL-018 | Mail or web address is on a spam blocklist | `email-auth/dnsbl-listed` | Passive: DNS | High when a mail address (an MX server or a single SPF ip4: entry) is listed, Medium when only the domain's or www's web address is |
+| EASM-MAIL-019 | SPF trusts a domain anyone can register | `email-auth/spf-takeover` | Passive: DNS | High when the domain is not registered, Medium when it is registered but withdrawn from DNS |
+| EASM-MAIL-020 | SPF includes a name with no SPF record | `email-auth/spf-broken-include` | Passive: DNS | Medium |
+| EASM-MAIL-021 | DMARC record is not valid | `email-auth/dmarc-invalid` | Passive: DNS | Medium |
+| EASM-MAIL-022 | DMARC reports go to a domain anyone can register | `email-auth/dmarc-report-takeover` | Passive: DNS | Medium |
+| EASM-MAIL-023 | DMARC reports are not accepted by their destination | `email-auth/dmarc-reports-refused` | Passive: DNS | Low |
 | EASM-TLS-001 | TLS certificate has expired | `tls-expired` | Active: connects to the organisation's own servers (opt-in) | High |
 | EASM-TLS-002 | TLS certificate expires soon | `tls-expiring` | Active: connects to the organisation's own servers (opt-in) | High within 7 days, Medium within 30 |
 | EASM-TLS-003 | TLS certificate does not match the host name | `tls-hostname` | Active: connects to the organisation's own servers (opt-in) | Medium |
@@ -95,8 +100,9 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-WEB-011 | Baseline security headers are missing | `missing-security-headers` | Active: connects to the organisation's own servers (opt-in) | Medium when a login portal (EASM-WEB-001) can be framed (no X-Frame-Options or CSP frame-ancestors), otherwise Low |
 | EASM-WEB-012 | API key or secret in a public web page | `secret-in-page` | Active: connects to the organisation's own servers (opt-in) | High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key |
 | EASM-WEB-013 | Files that should not be public were archived from your site | `archived-exposure` | Passive: public sources (OSINT) | Medium for configuration or secrets files and database dumps or backups; Low for log files, admin or diagnostic pages, compressed archives and spreadsheets; Info for documents |
+| EASM-WEB-014 | Web server runs software that is no longer supported | `outdated-software` | Active: connects to the organisation's own servers (opt-in) | Medium |
 
-78 rules.
+84 rules.
 
 ## DNS and domain
 
@@ -256,7 +262,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `email-auth/spf-permissive`
 * **Collection:** Passive: DNS
-* **Triggered when:** The SPF record ends in +all or all.
+* **Triggered when:** The SPF record, or one it includes, ends in +all or all.
 * **Severity:** High
 * **Evidence:** DNS resolvers (SPF TXT record ends in +all or all)
 * **Why it matters:** The SPF record authorises every server on the internet to send as this domain, which defeats the control entirely.
@@ -266,7 +272,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `email-auth/spf-neutral`
 * **Collection:** Passive: DNS
-* **Triggered when:** The SPF record ends in ?all.
+* **Triggered when:** The SPF record ends in ?all, or has neither an all term nor redirect=.
 * **Severity:** Medium
 * **Evidence:** DNS resolvers (SPF TXT record ends in ?all)
 * **Why it matters:** A neutral policy tells receivers not to judge unlisted senders, so spoofed mail is not penalised.
@@ -411,6 +417,56 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** DNS blocklist lookups (SpamCop, PSBL) for the addresses of your mail servers, SPF entries, domain and www
 * **Why it matters:** Mail from a listed address is rejected or filed as spam by many receivers. A listing usually means the address sent spam, often because the server or an account on it was compromised.
 * **What to do:** Find out why it was listed (the list's lookup page explains), fix the cause, such as a compromised account, an open relay or a hacked web form, then request removal from each list.
+
+### EASM-MAIL-019: SPF trusts a domain anyone can register
+
+* **Finding type:** `email-auth/spf-takeover`
+* **Collection:** Passive: DNS
+* **Triggered when:** The SPF record, or one it includes, trusts a name (include:, redirect=, a: or mx:) on another domain that has no DNS delegation (NXDOMAIN; RDAP tells unregistered from on hold).
+* **Severity:** High when the domain is not registered, Medium when it is registered but withdrawn from DNS
+* **Evidence:** DNS resolvers (the SPF record and every record it includes), then DNS and RDAP for each outside domain
+* **Why it matters:** SPF accepts mail from whatever servers the included domain lists. Whoever registers the lapsed domain can list their own, and then send mail as you that passes SPF, and with it DMARC.
+* **What to do:** Remove the term that names the lapsed domain from the SPF record. It usually belongs to a mail service you no longer use.
+
+### EASM-MAIL-020: SPF includes a name with no SPF record
+
+* **Finding type:** `email-auth/spf-broken-include`
+* **Collection:** Passive: DNS
+* **Triggered when:** An include: or redirect= in the SPF record, or in one it includes, points at a name with no SPF record or with more than one.
+* **Severity:** Medium
+* **Evidence:** DNS resolvers (the SPF record and every record it includes)
+* **Why it matters:** Receivers treat the whole SPF check as an error when they reach the broken term. Genuine mail can be refused or marked as spam, and SPF no longer tells it apart from forged mail.
+* **What to do:** Correct the include: or redirect= name with your mail provider's documentation, or remove it if you no longer use that service.
+
+### EASM-MAIL-021: DMARC record is not valid
+
+* **Finding type:** `email-auth/dmarc-invalid`
+* **Collection:** Passive: DNS
+* **Triggered when:** More than one DMARC record, or a DMARC record whose p= is missing or not none, quarantine or reject.
+* **Severity:** Medium
+* **Evidence:** DNS resolvers (TXT at _dmarc.<domain>)
+* **Why it matters:** Receivers ignore a DMARC record they cannot use, so the domain is as open to spoofing as if it had none, while looking protected.
+* **What to do:** Publish exactly one TXT record at _dmarc.<domain>, starting v=DMARC1; and followed by p=none, p=quarantine or p=reject.
+
+### EASM-MAIL-022: DMARC reports go to a domain anyone can register
+
+* **Finding type:** `email-auth/dmarc-report-takeover`
+* **Collection:** Passive: DNS
+* **Triggered when:** The DMARC record sends reports (rua= or ruf=) to an address on a domain that is not registered.
+* **Severity:** Medium
+* **Evidence:** DNS resolvers (rua= and ruf= in the DMARC record), then DNS and RDAP for each outside domain
+* **Why it matters:** The reports show which servers and services send mail as you, and failure reports can hold parts of messages. Whoever registers the domain receives them, and you lose sight of abuse of your domain.
+* **What to do:** Change rua= and ruf= to an address you control or to your current DMARC reporting service.
+
+### EASM-MAIL-023: DMARC reports are not accepted by their destination
+
+* **Finding type:** `email-auth/dmarc-reports-refused`
+* **Collection:** Passive: DNS
+* **Triggered when:** The DMARC record sends reports to another organisation's domain, which has no v=DMARC1 record at <domain>._report._dmarc.<that domain> to accept them.
+* **Severity:** Low
+* **Evidence:** DNS resolvers (TXT at <domain>._report._dmarc.<report domain>)
+* **Why it matters:** Mail receivers check that another organisation agreed to take your reports. Without that record most send nothing, so you do not see who sends mail as your domain.
+* **What to do:** Ask the reporting service to authorise your domain, or publish v=DMARC1 at the name shown if you run the receiving domain. Or use an address on your own domain.
 
 ## TLS and HTTPS
 
@@ -675,6 +731,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** Wayback Machine (web.archive.org)
 * **Why it matters:** The public web archive kept copies of files from your hosts that often hold secrets or personal data: configuration and .env files, database dumps, backups, logs, admin pages, spreadsheets or documents. Anyone can download the archived copy, even after the file was removed from your site, and attackers search the archive for exactly these.
 * **What to do:** Open each archived copy and see what it held. If it contains passwords, keys or tokens, change them. If it is still on your site, remove it or protect it. To have copies taken out of the archive, ask the Internet Archive (info@archive.org) as the site owner. Accept the risk for files that are meant to be public, such as published reports.
+
+### EASM-WEB-014: Web server runs software that is no longer supported
+
+* **Finding type:** `outdated-software`
+* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Triggered when:** The Server or X-Powered-By header names a version of PHP, Microsoft IIS, Apache or OpenSSL whose vendor support has ended (see unsupported server software). PHP and OpenSSL are skipped when the headers show a Linux distribution's build, because the distribution may still be fixing them.
+* **Severity:** Medium
+* **Evidence:** Active check: the Server and X-Powered-By response headers
+* **Why it matters:** The vendor no longer fixes security holes in this version, so every one found since stays open, and the server tells attackers which version to look up.
+* **What to do:** Upgrade to a supported version. If a hosting provider or extended-support contract still patches it, accept the risk with that reason. Hiding the header does not fix the software.
 
 ## Cloud and storage
 
@@ -1003,12 +1069,69 @@ Each path is reported only when it answers 200 and its content passes the file's
 | `/docker-compose.yml` | Medium | a Docker Compose file is readable; it maps the services and often holds passwords |
 | `/backup.sql` | High | a database dump is downloadable |
 | `/dump.sql` | High | a database dump is downloadable |
+| `/.env.local` | High | an environment file with settings and likely passwords or keys is readable |
+| `/.env.production` | High | an environment file with settings and likely passwords or keys is readable |
+| `/.env.bak` | High | a backup of an environment file, with likely passwords or keys, is readable |
+| `/wp-config.php~` | High | a backup of the WordPress configuration, with database credentials, is readable |
+| `/wp-config.php.old` | High | a backup of the WordPress configuration, with database credentials, is readable |
+| `/.git-credentials` | High | a Git credentials file, with the password or token of a code host, is readable |
+| `/.docker/config.json` | High | a Docker configuration with registry credentials is readable |
+| `/.kube/config` | High | a Kubernetes configuration with cluster credentials is readable |
+| `/id_rsa` | High | a private SSH key is readable |
+| `/.ssh/id_rsa` | High | a private SSH key is readable |
+| `/terraform.tfstate` | High | a Terraform state file is readable; it describes the infrastructure and often holds passwords and keys |
+| `/appsettings.json` | High | the ASP.NET Core settings file is readable and shows connection strings |
+| `/backup.zip` | High | a backup archive is downloadable |
+| `/backup.tar.gz` | High | a backup archive is downloadable |
+| `/wp-content/debug.log` | Medium | the WordPress debug log is public and shows errors, paths and sometimes personal data |
+| `/storage/logs/laravel.log` | Medium | the Laravel application log is public and shows errors, queries and sometimes passwords |
+| `/adminer.php` | Medium | the Adminer database tool is public, so anyone can try to sign in to the database |
+| `/actuator` | High | a Spring Boot management index offers a dump of the application's memory (heapdump), which holds passwords and session data |
 | `/info.php` | Medium | a PHP information page is public and shows the server's configuration |
 | `/server-info` | Medium | the Apache server-information page is public and shows modules and configuration |
 | `/elmah.axd` | Medium | the ASP.NET error log is public and shows stack traces, and sometimes cookies and request data |
 | `/trace.axd` | Medium | ASP.NET request tracing is public and shows request details, headers and session data |
 | `/debug/pprof/` | Medium | the Go profiling endpoint is public: it reveals internals and can be used to load the server |
 | `/crossdomain.xml` | Low | the Flash/Silverlight cross-domain policy allows any site to read responses as the visitor |
+
+### Unsupported server software (EASM-WEB-014)
+
+Reported from the day after the date.
+
+| Product | Version | Support ends |
+|---|---|---|
+| PHP | 4 | 2008-08-07 |
+| PHP | 5.0 | 2005-09-05 |
+| PHP | 5.1 | 2006-08-24 |
+| PHP | 5.2 | 2011-01-06 |
+| PHP | 5.3 | 2014-08-14 |
+| PHP | 5.4 | 2015-09-14 |
+| PHP | 5.5 | 2016-07-21 |
+| PHP | 5.6 | 2018-12-31 |
+| PHP | 7.0 | 2019-01-10 |
+| PHP | 7.1 | 2019-12-01 |
+| PHP | 7.2 | 2020-11-30 |
+| PHP | 7.3 | 2021-12-06 |
+| PHP | 7.4 | 2022-11-28 |
+| PHP | 8.0 | 2023-11-26 |
+| PHP | 8.1 | 2025-12-31 |
+| PHP | 8.2 | 2026-12-31 |
+| PHP | 8.3 | 2027-12-31 |
+| PHP | 8.4 | 2028-12-31 |
+| Microsoft-IIS | 6.0 (Windows Server 2003) | 2015-07-14 |
+| Microsoft-IIS | 7.0 (Windows Server 2008) | 2020-01-14 |
+| Microsoft-IIS | 7.5 (Windows Server 2008 R2) | 2020-01-14 |
+| Microsoft-IIS | 8.0 (Windows Server 2012) | 2023-10-10 |
+| Microsoft-IIS | 8.5 (Windows Server 2012 R2) | 2023-10-10 |
+| Apache | 1.3 | 2010-02-03 |
+| Apache | 2.0 | 2013-07-10 |
+| Apache | 2.2 | 2017-07-11 |
+| OpenSSL | 0.9.8 | 2015-12-31 |
+| OpenSSL | 1.0.0 | 2015-12-31 |
+| OpenSSL | 1.0.1 | 2016-12-31 |
+| OpenSSL | 1.0.2 | 2019-12-31 |
+| OpenSSL | 1.1.0 | 2019-09-11 |
+| OpenSSL | 1.1.1 | 2023-09-11 |
 
 ### API schema paths (EASM-WEB-006)
 

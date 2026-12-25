@@ -52,6 +52,7 @@ $h = TargetPage $a $acme
 Check 'SCAN-1.3' 'target page shows the finished scan in history' ($h -match '(?i)last scan')
 $f = (Invoke-Page $a $B '/findings').b
 Check 'SCAN-1.4' 'findings raised, including exposed services from exposure data' (($f -match 'port 445') -and ($f -match 'port 3389') -and ($f -match 'InternetDB'))
+Check 'SCAN-1.5' 'an SPF record that trusts an unregistered domain is reported' (($f -match 'lapsed-mailer\.test, which nobody has registered') -and ($f -match 'SPF trusts a domain anyone can register'))
 
 # --- SCAN-2: scan now variants on an idle domain
 $s = Post $a "/targets/$acme/scan"

@@ -66,49 +66,6 @@ func hasMail(hr *HostResult) bool {
 	return false
 }
 
-// spfLookups counts the DNS-querying terms of an SPF record, following include and redirect (RFC 7208 section 4.6.4).
-func (s *Scanner) spfLookups(ctx context.Context, record string, depth int, seen map[string]bool) (n int, ok bool) {
-	if depth > 6 {
-		return 0, true
-	}
-	ok = true
-	for _, tok := range strings.Fields(record) {
-		tok = strings.TrimLeft(tok, "+-~?")
-		name, val, _ := strings.Cut(tok, ":")
-		switch {
-		case name == "include" || strings.HasPrefix(tok, "redirect="):
-			n++
-			target := val
-			if strings.HasPrefix(tok, "redirect=") {
-				target = strings.TrimPrefix(tok, "redirect=")
-			}
-			target = cleanName(target)
-			if target == "" || seen[target] {
-				continue
-			}
-			seen[target] = true
-			txts, nx, err := s.res.TXT(ctx, target)
-			if err != nil {
-				ok = false
-				continue
-			}
-			if nx {
-				continue
-			}
-			if recs := spfRecords(txts); len(recs) > 0 {
-				sub, subOK := s.spfLookups(ctx, recs[0], depth+1, seen)
-				n += sub
-				ok = ok && subOK
-			}
-		case name == "a" || name == "mx" || name == "ptr" || name == "exists":
-			n++
-		case tok == "a" || tok == "mx" || tok == "ptr":
-			n++
-		}
-	}
-	return n, ok
-}
-
 // commonSelectors are DKIM selectors used by the large mail services. DKIM selectors cannot be listed, so this is a probe.
 var commonSelectors = []string{"default", "google", "selector1", "selector2", "k1", "k2", "k3", "s1", "s2", "mail", "dkim", "smtp", "mandrill", "mxvault", "everlytickey1", "cm", "zendesk1", "mimecast20190104"}
 
@@ -120,6 +77,8 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 		return m
 	}
 	mailDomain := hasMail(rr)
+	own := registrable(root)
+	reg := map[string]regState{}
 
 	// ---- SPF at the apex (the original checks plus the new ones)
 	if !rr.Failed["TXT"] {
@@ -128,14 +87,11 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 			m.add(root, is.Code, is.Severity, strings.ReplaceAll(is.Detail, "<domain>", root))
 		}
 		m.did(root, "no-spf", "spf-permissive", "spf-neutral", "spf-multiple", "spf-ptr", "spf-too-many-lookups")
-		if recs := spfRecords(txts); len(recs) == 1 && ctx.Err() == nil {
-			n, ok := s.spfLookups(ctx, recs[0], 0, map[string]bool{root: true})
-			switch {
-			case n > 10:
-				m.add(root, "spf-too-many-lookups", "medium", fmt.Sprintf("the SPF record needs %d DNS lookups to evaluate; the limit is 10, and receivers treat anything over it as an error (SPF fails)", n))
-			case !ok:
-				delete(m.checked, root+"|spf-too-many-lookups") // some includes could not be read: unknown
-			}
+		if recs := spfRecords(txts); len(recs) == 1 {
+			delete(m.checked, root+"|spf-too-many-lookups") // decided by following the record
+			s.spfReferences(ctx, m, own, root, recs[0], reg)
+		} else {
+			m.did(root, "spf-takeover", "spf-broken-include")
 		}
 	}
 
@@ -144,7 +100,8 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 		for _, is := range dmarcIssues(txts) {
 			m.add(root, is.Code, is.Severity, strings.ReplaceAll(is.Detail, "<domain>", root))
 		}
-		m.did(root, "no-dmarc", "dmarc-p-none", "dmarc-sp-none", "dmarc-pct", "dmarc-no-reports")
+		m.did(root, "no-dmarc", "dmarc-p-none", "dmarc-sp-none", "dmarc-pct", "dmarc-no-reports", "dmarc-invalid")
+		s.dmarcReferences(ctx, m, own, root, txts, reg)
 	}
 
 	// ---- SPF on subdomains that receive mail
@@ -168,6 +125,11 @@ func (s *Scanner) emailPosture(ctx context.Context, root string, hosts []string,
 			}
 		}
 		m.did(h, "no-spf", "spf-multiple", "spf-permissive", "spf-neutral", "spf-ptr")
+		if len(recs) == 1 {
+			s.spfReferences(ctx, m, own, h, recs[0], reg)
+		} else {
+			m.did(h, "spf-takeover", "spf-broken-include", "spf-too-many-lookups")
+		}
 	}
 
 	// ---- DKIM (only meaningful for a domain that handles mail)

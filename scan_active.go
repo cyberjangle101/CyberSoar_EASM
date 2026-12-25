@@ -370,6 +370,9 @@ func (s *Scanner) applyActive(tx *Tx, root string, d *activeData, now string, em
 		if wr.DefaultPg != "" && wr.Status == 200 {
 			raise(k("default-page"), "default-page", "low", wr.Host, fmt.Sprintf("%s shows the %s: the service was installed and never set up.", wr.URL(), wr.DefaultPg), "")
 		}
+		for _, o := range outdatedSoftware(time.Now(), wr.Server, wr.Powered) {
+			raise(k("outdated-software", strings.ToLower(o.Product)), "outdated-software", "medium", wr.Host, fmt.Sprintf("%s says it runs %s.", wr.URL(), o.Detail), "")
+		}
 		for _, h := range wr.Hits {
 			raise(k("exposed-path", h.Path), "exposed-path", h.Severity, wr.Host, fmt.Sprintf("%s%s: %s.", strings.TrimSuffix(wr.URL(), "/"), h.Path, h.Why), "")
 		}

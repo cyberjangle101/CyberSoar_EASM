@@ -123,7 +123,7 @@ var findingKinds = map[string]bool{"tls-expired": true, "tls-expiring": true, "t
 	"insecure-auth-cookie": true, "missing-security-headers": true, "tls-sni-hostname-leak": true,
 	"unauthenticated-datastore": true, "dns-open-resolver": true, "dns-zone-transfer": true, "snmp-default-creds": true, "ntlm-info-leak": true,
 	"tls-weak-cipher": true, "orphaned-load-balancer": true, "exposed-function-url": true, "waf-origin-bypass": true,
-	"lookalike-tls-issued": true, "phishing-clone": true, "dependency-confusion": true, "firebase-public": true, "secret-in-page": true}
+	"lookalike-tls-issued": true, "phishing-clone": true, "dependency-confusion": true, "firebase-public": true, "secret-in-page": true, "outdated-software": true}
 
 func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
 

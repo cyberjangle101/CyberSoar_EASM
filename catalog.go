@@ -170,6 +170,12 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "The server tells browsers that any site may read its responses on behalf of the visitor, cookies included. A malicious page a signed-in user visits can then read their data from this service.",
 		Solution: "Compare the Origin header against an allow-list of your own sites instead of echoing it back, and only send Access-Control-Allow-Credentials: true for those origins.",
 	},
+	"outdated-software": {
+		Title:    "Web server runs software that is no longer supported",
+		Source:   "Active check: the Server and X-Powered-By response headers",
+		Risk:     "The vendor no longer fixes security holes in this version, so every one found since stays open, and the server tells attackers which version to look up.",
+		Solution: "Upgrade to a supported version. If a hosting provider or extended-support contract still patches it, accept the risk with that reason. Hiding the header does not fix the software.",
+	},
 	"debug-mode-enabled": {
 		Title:    "Application runs in debug mode or announces exact versions",
 		Source:   "Active check: response headers, the error page for a made-up path, and well-known debug endpoints (Laravel Ignition, Symfony profiler)",
@@ -448,6 +454,36 @@ var findingCatalog = map[string]FindingInfo{
 		Source:   "DNS resolvers (SPF TXT record ends in ?all)",
 		Risk:     "A neutral policy tells receivers not to judge unlisted senders, so spoofed mail is not penalised.",
 		Solution: "Change ?all to -all (reject) or ~all (soft fail) once your sender list is complete.",
+	},
+	"email-auth/spf-takeover": {
+		Title:    "SPF trusts a domain anyone can register",
+		Source:   "DNS resolvers (the SPF record and every record it includes), then DNS and RDAP for each outside domain",
+		Risk:     "SPF accepts mail from whatever servers the included domain lists. Whoever registers the lapsed domain can list their own, and then send mail as you that passes SPF, and with it DMARC.",
+		Solution: "Remove the term that names the lapsed domain from the SPF record. It usually belongs to a mail service you no longer use.",
+	},
+	"email-auth/spf-broken-include": {
+		Title:    "SPF includes a name with no SPF record",
+		Source:   "DNS resolvers (the SPF record and every record it includes)",
+		Risk:     "Receivers treat the whole SPF check as an error when they reach the broken term. Genuine mail can be refused or marked as spam, and SPF no longer tells it apart from forged mail.",
+		Solution: "Correct the include: or redirect= name with your mail provider's documentation, or remove it if you no longer use that service.",
+	},
+	"email-auth/dmarc-invalid": {
+		Title:    "DMARC record is not valid",
+		Source:   "DNS resolvers (TXT at _dmarc.<domain>)",
+		Risk:     "Receivers ignore a DMARC record they cannot use, so the domain is as open to spoofing as if it had none, while looking protected.",
+		Solution: "Publish exactly one TXT record at _dmarc.<domain>, starting v=DMARC1; and followed by p=none, p=quarantine or p=reject.",
+	},
+	"email-auth/dmarc-report-takeover": {
+		Title:    "DMARC reports go to a domain anyone can register",
+		Source:   "DNS resolvers (rua= and ruf= in the DMARC record), then DNS and RDAP for each outside domain",
+		Risk:     "The reports show which servers and services send mail as you, and failure reports can hold parts of messages. Whoever registers the domain receives them, and you lose sight of abuse of your domain.",
+		Solution: "Change rua= and ruf= to an address you control or to your current DMARC reporting service.",
+	},
+	"email-auth/dmarc-reports-refused": {
+		Title:    "DMARC reports are not accepted by their destination",
+		Source:   "DNS resolvers (TXT at <domain>._report._dmarc.<report domain>)",
+		Risk:     "Mail receivers check that another organisation agreed to take your reports. Without that record most send nothing, so you do not see who sends mail as your domain.",
+		Solution: "Ask the reporting service to authorise your domain, or publish v=DMARC1 at the name shown if you run the receiving domain. Or use an address on your own domain.",
 	},
 	"email-auth/no-dmarc": {
 		Title:    "No DMARC record",

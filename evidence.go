@@ -111,7 +111,7 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 			l = append(l, EvidenceLink{"securityheaders.com", "https://securityheaders.com/?followRedirects=on&q=" + e, "the response headers as seen from the internet"})
 		case f.Kind == "no-security-txt":
 			l = append(l, EvidenceLink{"security.txt on the site", "https://" + d + "/.well-known/security.txt", "the file the finding says is missing"})
-		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
+		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "outdated-software", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
 			l = append(l, EvidenceLink{"The site", "https://" + d + "/", "open the page the finding is about"})
 		case f.Kind == "archived-exposure":
 			l = append(l, EvidenceLink{"Wayback Machine", "https://web.archive.org/web/*/" + url.PathEscape(d) + "/*", "every archived URL on this host"})

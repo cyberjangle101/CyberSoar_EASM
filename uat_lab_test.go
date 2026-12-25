@@ -34,7 +34,7 @@ func TestLab(t *testing.T) {
 	d := h.dns
 	for _, rr := range []string{
 		"acme-corp.test. 60 IN A 203.0.113.10",
-		`acme-corp.test. 60 IN TXT "v=spf1 include:_spf.acme-corp.test ~all"`,
+		`acme-corp.test. 60 IN TXT "v=spf1 include:_spf.acme-corp.test include:_spf.lapsed-mailer.test ~all"`,
 		"acme-corp.test. 60 IN MX 10 mail.acme-corp.test.",
 		"acme-corp.test. 60 IN NS ns1.acme-corp.test.",
 		"www.acme-corp.test. 60 IN A 203.0.113.10",

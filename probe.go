@@ -457,6 +457,50 @@ var sensitivePaths = []struct {
 	// Database dumps.
 	{"/backup.sql", "a database dump is downloadable", "high", isSQLDump},
 	{"/dump.sql", "a database dump is downloadable", "high", isSQLDump},
+	// Other names for the same files, and credentials left by common tools.
+	{"/.env.local", "an environment file with settings and likely passwords or keys is readable", "high", isEnvFile},
+	{"/.env.production", "an environment file with settings and likely passwords or keys is readable", "high", isEnvFile},
+	{"/.env.bak", "a backup of an environment file, with likely passwords or keys, is readable", "high", isEnvFile},
+	{"/wp-config.php~", "a backup of the WordPress configuration, with database credentials, is readable", "high", isWPConfig},
+	{"/wp-config.php.old", "a backup of the WordPress configuration, with database credentials, is readable", "high", isWPConfig},
+	{"/.git-credentials", "a Git credentials file, with the password or token of a code host, is readable", "high",
+		func(b []byte, h http.Header) bool { return notHTML(h) && gitCredRe.Match(b) }},
+	{"/.docker/config.json", "a Docker configuration with registry credentials is readable", "high",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), `"auths"`) && strings.Contains(string(b), `"auth"`)
+		}},
+	{"/.kube/config", "a Kubernetes configuration with cluster credentials is readable", "high",
+		func(b []byte, h http.Header) bool {
+			s := string(b)
+			return notHTML(h) && strings.Contains(s, "clusters:") && strings.Contains(s, "users:") && strings.Contains(s, "server:")
+		}},
+	{"/id_rsa", "a private SSH key is readable", "high", isPrivateKey},
+	{"/.ssh/id_rsa", "a private SSH key is readable", "high", isPrivateKey},
+	{"/terraform.tfstate", "a Terraform state file is readable; it describes the infrastructure and often holds passwords and keys", "high",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), `"terraform_version"`)
+		}},
+	{"/appsettings.json", "the ASP.NET Core settings file is readable and shows connection strings", "high",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), `"ConnectionStrings"`)
+		}},
+	// Whole-site backups: only the first bytes are read.
+	{"/backup.zip", "a backup archive is downloadable", "high", isArchive},
+	{"/backup.tar.gz", "a backup archive is downloadable", "high", isArchive},
+	// Logs and tools.
+	{"/wp-content/debug.log", "the WordPress debug log is public and shows errors, paths and sometimes personal data", "medium",
+		func(b []byte, h http.Header) bool { return notHTML(h) && phpLogRe.Match(b) }},
+	{"/storage/logs/laravel.log", "the Laravel application log is public and shows errors, queries and sometimes passwords", "medium",
+		func(b []byte, h http.Header) bool { return notHTML(h) && laravelLogRe.Match(b) }},
+	{"/adminer.php", "the Adminer database tool is public, so anyone can try to sign in to the database", "medium",
+		func(b []byte, _ http.Header) bool {
+			return strings.Contains(string(b), "Adminer</title>") && strings.Contains(string(b), "auth[driver]")
+		}},
+	// The index only names the endpoints. The dump itself is never requested: making one stops the application for a while.
+	{"/actuator", "a Spring Boot management index offers a dump of the application's memory (heapdump), which holds passwords and session data", "high",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), `"_links"`) && strings.Contains(string(b), `/heapdump"`)
+		}},
 	// Diagnostics that leak internals.
 	{"/info.php", "a PHP information page is public and shows the server's configuration", "medium",
 		func(b []byte, _ http.Header) bool {
@@ -476,10 +520,26 @@ var sensitivePaths = []struct {
 }
 
 var (
-	envFileRe  = regexp.MustCompile(`(?m)^[A-Z][A-Z0-9_]{2,}=.*$`)
-	htpasswdRe = regexp.MustCompile(`(?m)^[^:\s<>]+:(\$apr1\$|\$2[aby]\$|\{SHA\}|\$1\$|\$5\$|\$6\$)`)
-	sqlDumpRe  = regexp.MustCompile(`(?i)(CREATE TABLE|INSERT INTO)\s+[` + "`" + `"\w]`)
+	envFileRe    = regexp.MustCompile(`(?m)^[A-Z][A-Z0-9_]{2,}=.*$`)
+	htpasswdRe   = regexp.MustCompile(`(?m)^[^:\s<>]+:(\$apr1\$|\$2[aby]\$|\{SHA\}|\$1\$|\$5\$|\$6\$)`)
+	gitCredRe    = regexp.MustCompile(`(?m)^https?://[^\s:@/]+:[^\s@/]+@[^\s/]+`)
+	privateKeyRe = regexp.MustCompile(`^\s*-----BEGIN (RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----`)
+	phpLogRe     = regexp.MustCompile(`(?m)^\[[^\]\n]+\] PHP (Notice|Warning|Deprecated|Fatal error|Parse error)`)
+	laravelLogRe = regexp.MustCompile(`(?m)^\[\d{4}-\d\d-\d\d[ T][^\]\n]*\] [a-zA-Z]+\.[A-Z]+: `)
+	sqlDumpRe    = regexp.MustCompile(`(?i)(CREATE TABLE|INSERT INTO)\s+[` + "`" + `"\w]`)
 )
+
+func isEnvFile(b []byte, h http.Header) bool { return notHTML(h) && envFileRe.Match(b) }
+
+func isWPConfig(b []byte, _ http.Header) bool { return strings.Contains(string(b), "DB_PASSWORD") }
+
+func isPrivateKey(b []byte, h http.Header) bool {
+	return notHTML(h) && privateKeyRe.Match(b)
+}
+
+func isArchive(b []byte, h http.Header) bool {
+	return notHTML(h) && (strings.HasPrefix(string(b), "PK\x03\x04") || strings.HasPrefix(string(b), "\x1f\x8b\x08"))
+}
 
 // notHTML is true for a response that is not an HTML page (a real file rather than an error or app page).
 func notHTML(h http.Header) bool {
