@@ -270,7 +270,7 @@ func FuzzWebQueries(f *testing.F) {
 	e.seedExample()
 	b := e.browser()
 	b.setup("admin", "correct horse battery")
-	b.post("/targets", url.Values{"domain": {"example.test"}})
+	b.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}})
 	e.scan(1)
 	f.Add("assets", "ip", "203.0.113.10", "")
 	f.Add("assets/view", "domain", "www.example.test", "x")

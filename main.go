@@ -483,6 +483,7 @@ func main() {
 		force     = flag.Bool("force", false, "with -restore: replace an existing database (the old one is kept alongside)")
 		migrate   = flag.Bool("migrate-data", false, "move an installation that lives next to the program into the default data folder, then exit")
 		showVer   = flag.Bool("version", false, "print version and exit")
+		licenses  = flag.Bool("licenses", false, "print the licences of the third-party components in this program and exit")
 		showCode  = flag.Bool("show-setup-code", false, "print the first-administrator setup code from the data folder, then exit (containers: kubectl exec <pod> -- easm-agent -show-setup-code -data-dir <dir>)")
 		updCheck  = flag.Bool("update-check", false, "say whether a newer release exists, then exit")
 		updApply  = flag.Bool("update", false, "download, verify and install the newest release (stops and restarts the service if it runs as one), then exit")
@@ -500,6 +501,10 @@ func main() {
 	}
 	if *showVer {
 		fmt.Println("easm-agent", version)
+		return
+	}
+	if *licenses {
+		fmt.Print(thirdPartyNotices)
 		return
 	}
 

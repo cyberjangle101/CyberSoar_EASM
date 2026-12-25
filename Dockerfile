@@ -16,7 +16,7 @@ ARG REVISION=unknown
 
 LABEL org.opencontainers.image.title="CyberSoar EASM" \
       org.opencontainers.image.description="External attack surface monitoring agent" \
-      org.opencontainers.image.source="https://github.com/cyberjangle101/cybersour-attack-surface-scanner" \
+      org.opencontainers.image.source="https://github.com/cyberjangle101/CyberSoar_EASM" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"

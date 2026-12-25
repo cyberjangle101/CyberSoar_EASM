@@ -75,7 +75,7 @@ $hp = (Invoke-Page $a $B '/health').b
 Check 'NS-2.1' 'System health lists ip.thc.org, Brand watch (crt.sh), the feed and archived files' (($hp -match 'ip\.thc\.org') -and ($hp -match 'Brand watch \(crt\.sh\)') -and ($hp -match 'Newly registered domains feed') -and ($hp -match 'Wayback Machine \(archived files\)'))
 
 # --- NS-3: scan initech.test and follow the data
-$null = Post $a '/targets' @{ domain = 'initech.test' }
+$null = Post $a '/targets' @{ authorised = '1'; domain = 'initech.test' }
 Check 'NS-3.1' 'scan of initech.test finished' (Wait-Idle $a)
 $as = (Invoke-Page $a $B '/assets').b
 Check 'NS-3.2' 'host known only to ip.thc.org is in the asset inventory' ($as -match 'files\.initech\.test')

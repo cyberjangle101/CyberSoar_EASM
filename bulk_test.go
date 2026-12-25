@@ -14,7 +14,7 @@ func TestFindingsBulkTriage(t *testing.T) {
 	e.seedExample()
 	admin := e.browser()
 	admin.setup("admin", "correct horse battery")
-	admin.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	admin.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	e.scan(1)
 	for _, h := range []string{"examp1e.test", "exarnple.test", "example-login.test"} {
 		insertFinding(t, e, "lookalike-domain:"+h, "lookalike-domain", h, h+" is registered and looks like example.test", "")

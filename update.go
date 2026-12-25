@@ -37,7 +37,7 @@ import (
 // Nothing is installed without an administrator asking for it.
 
 const (
-	updateRepo      = "cyberjangle101/cybersour-attack-surface-scanner"
+	updateRepo      = "cyberjangle101/CyberSoar_EASM"
 	updateAPI       = "https://api.github.com/repos/" + updateRepo
 	sumsAsset       = "SHA256SUMS"
 	sigAsset        = "SHA256SUMS.sig"

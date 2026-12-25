@@ -17,7 +17,7 @@ func detailEnv(t *testing.T) (*webEnv, *browser) {
 	e.intel.rdap["example.test"] = rdapBody(time.Now().Add(200 * 24 * time.Hour))
 	b := e.browser()
 	b.setup("admin", "correct horse battery")
-	b.post("/targets", url.Values{"domain": {"example.test"}, "asns": {"AS64500"}})
+	b.post("/targets", url.Values{"domain": {"example.test"}, "authorised": {"1"}, "asns": {"AS64500"}})
 	e.scan(1)
 	return e, b
 }

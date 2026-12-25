@@ -87,7 +87,7 @@ key, and publish a release. Agents still on the old key need that release instal
    point at a version whose image was not published.
 
    Anyone can check a download came from this workflow:
-   `gh attestation verify easm-agent-windows-amd64.exe --repo cyberjangle101/cybersour-attack-surface-scanner`.
+   `gh attestation verify easm-agent-windows-amd64.exe --repo cyberjangle101/CyberSoar_EASM`.
 
    If the secret and `release_key.go` do not match, the workflow stops before publishing.
 

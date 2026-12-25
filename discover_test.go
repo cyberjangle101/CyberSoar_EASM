@@ -376,7 +376,7 @@ func TestSuggestionActions(t *testing.T) {
 		t.Errorf("analyst accepted a suggestion: %d", c)
 	}
 	analyst.post(page+"/suggestions/dismiss", url.Values{"domain": {"other.test"}})
-	admin.post(page+"/suggestions/accept", url.Values{"domain": {"sister.test"}})
+	admin.post(page+"/suggestions/accept", url.Values{"authorised": {"1"}, "domain": {"sister.test"}})
 	ts, _ := e.store.ListTargets()
 	var have bool
 	for _, x := range ts {

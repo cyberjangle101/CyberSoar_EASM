@@ -2,7 +2,7 @@
 
 Go 1.26 module `easm-agent`: an External Attack Surface Management daemon for Windows and Linux.
 It has an embedded web UI and an AES-256-XTS encrypted SQLite database.
-Repo: cyberjangle101/cybersour-attack-surface-scanner. `main` is protected.
+Repo: cyberjangle101/CyberSoar_EASM. `main` is protected.
 
 ## Working efficiently (save credits)
 
@@ -102,7 +102,7 @@ Always test the feature that changed, plus anything it could break. Add a Go tes
   ssh-agent (`commit.gpgsign`, `tag.gpgsign`, `gpg.ssh.program` set to Windows OpenSSH's `ssh-keygen`). Never pass
   `--no-gpg-sign`, never read or copy the private key, and if signing fails because the agent has no key, ask me to run
   `ssh-add` rather than working around it.
-- Open the PR with the REST API: `gh api repos/cyberjangle101/cybersour-attack-surface-scanner/pulls -f title=... -f head=... -f base=main -F body=@file.md`
+- Open the PR with the REST API: `gh api repos/cyberjangle101/CyberSoar_EASM/pulls -f title=... -f head=... -f base=main -F body=@file.md`
   (`gh pr create` fails here because GraphQL is blocked).
 - `main` needs the Security Scan workflow to pass and owner approval. Do not try to bypass it.
 - Pushes to a branch with no PR are refused by the code-scanning rule (except the push that creates it): push once, then open the PR.

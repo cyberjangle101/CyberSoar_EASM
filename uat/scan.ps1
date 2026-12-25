@@ -42,7 +42,9 @@ $mt = Invoke-Page $a $B '/metrics'
 Check 'SCAN-0.4' 'the metrics endpoint answers a signed-in admin' (($mt.c -eq 200) -and ($mt.b -match 'easm_up 1'))
 
 # --- SCAN-1: first scan of a domain
-$add = Post $a '/targets' @{ domain = 'acme-corp.test'; asns = 'AS64500'; keywords = 'ACME' }
+$null = Post $a '/targets' @{ domain = 'acme-corp.test' }
+Check 'SCAN-1.0' 'a domain is not added until authorisation to scan it is confirmed' (((Invoke-Page $a $B '/').b -match 'confirm that you have authorisation') -and -not (TargetId $a 'acme-corp.test'))
+$add = Post $a '/targets' @{ authorised = '1'; domain = 'acme-corp.test'; asns = 'AS64500'; keywords = 'ACME' }
 $acme = TargetId $a 'acme-corp.test'
 Check 'SCAN-1.1' 'domain added and queued' (($add.c -eq 303) -and $acme)
 Check 'SCAN-1.2' 'first scan completes' (WaitIdle $a 'acme-corp.test')
@@ -73,7 +75,7 @@ $null = Post $a "/targets/$acme/resume"
 Check 'SCAN-3.3' 'resume starts a scan that finishes' (WaitIdle $a 'acme-corp.test')
 
 # --- SCAN-4: pause while a scan is running (defect 1)
-$null = Post $a '/targets' @{ domain = 'slowco.test'; asns = 'AS64500'; keywords = '' }
+$null = Post $a '/targets' @{ authorised = '1'; domain = 'slowco.test'; asns = 'AS64500'; keywords = '' }
 $slow = TargetId $a 'slowco.test'
 for ($i = 0; $i -lt 30 -and -not (ProgFor $a 'slowco.test'); $i++) { Start-Sleep 1 }
 $pr = ProgFor $a 'slowco.test'

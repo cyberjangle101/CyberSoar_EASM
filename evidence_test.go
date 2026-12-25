@@ -187,7 +187,7 @@ func TestAddDomainFirstScanOptions(t *testing.T) {
 			t.Errorf("add form lacks %q", want)
 		}
 	}
-	admin.post("/targets", url.Values{"domain": {"opts.test"}, "first_active": {"1"}, "first_shots": {"1"}, "first_verify": {"1"}})
+	admin.post("/targets", url.Values{"domain": {"opts.test"}, "authorised": {"1"}, "first_active": {"1"}, "first_shots": {"1"}, "first_verify": {"1"}})
 	_, page, _ := admin.get("/targets")
 	if !strings.Contains(page, "First scan: active scanning, screenshots, confirm open ports.") {
 		t.Errorf("the confirmation should list the first-scan options")
@@ -199,7 +199,7 @@ func TestAddDomainFirstScanOptions(t *testing.T) {
 		t.Error("first-scan options should be audited with the new domain")
 	}
 
-	admin.post("/targets", url.Values{"domain": {"plain.test"}})
+	admin.post("/targets", url.Values{"domain": {"plain.test"}, "authorised": {"1"}})
 	if e.store.TakeActiveOnce("plain.test") || e.store.TakeShotsOnce("plain.test") || e.store.PeekVerifyOnce("plain.test") {
 		t.Error("unticked boxes must request nothing")
 	}

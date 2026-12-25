@@ -121,8 +121,8 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		"hasPrefix": strings.HasPrefix,
 		"finfo":     describeFinding,
 		"roleLabel": roleLabel,
-		"tctx": func(f Finding, csrf, next string, admin bool) map[string]any {
-			return map[string]any{"F": f, "CSRF": csrf, "Next": next, "Admin": admin}
+		"tctx": func(f Finding, csrf, next string, admin bool, users []string) map[string]any {
+			return map[string]any{"F": f, "CSRF": csrf, "Next": next, "Admin": admin, "Users": users}
 		},
 		"verifyLabel": verifyLabel,
 		"trustLabel":  trustLabel,
@@ -266,6 +266,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /findings/{id}/ack", s.auth(permTriage, s.findingAccept))
 	mux.HandleFunc("POST /findings/{id}/reopen", s.auth(permTriage, s.findingReopen))
 	mux.HandleFunc("POST /findings/{id}/severity", s.auth(permTriage, s.findingSeverity))
+	mux.HandleFunc("POST /findings/{id}/assign", s.auth(permTriage, s.findingAssign))
 	mux.HandleFunc("POST /findings/{id}/verify", s.auth(permAdmin, s.findingVerify))
 	mux.HandleFunc("POST /findings/{id}/confirm", s.auth(permTriage, s.findingConfirm))
 	mux.HandleFunc("GET /findings/{id}/evidence", s.auth(permView, s.findingEvidence))
@@ -341,6 +342,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/export/sarif", s.api(permView, s.apiSARIF))
 	mux.HandleFunc("GET /api/v1/export/stix", s.api(permView, s.apiSTIX))
 	mux.HandleFunc("POST /api/v1/scan", s.api(permTriage, s.apiScan))
+	mux.HandleFunc("POST /api/v1/targets", s.api(permAdmin, s.apiTargetAdd))
+	mux.HandleFunc("DELETE /api/v1/targets/{domain}", s.api(permAdmin, s.apiTargetDelete))
+	mux.HandleFunc("POST /api/v1/findings/{id}", s.api(permTriage, s.apiFindingTriage))
 	mux.HandleFunc("POST /mcp", s.api(permView, s.mcpPost))
 	mux.HandleFunc("/mcp", mcpOtherMethods)
 
@@ -974,6 +978,8 @@ func (s *Server) stashForm(sess *Session, r *http.Request) {
 	sess.Stash = map[string]string{
 		"domain": r.PostFormValue("domain"), "asns": r.PostFormValue("asns"), "keywords": r.PostFormValue("keywords"),
 		"ignore": r.PostFormValue("ignore"), "interval": r.PostFormValue("interval"), "notes": r.PostFormValue("notes"),
+		"first_active": r.PostFormValue("first_active"),
+		"first_shots":  r.PostFormValue("first_shots"), "first_verify": r.PostFormValue("first_verify"),
 	}
 	s.mu.Unlock()
 }
@@ -990,11 +996,14 @@ func (s *Server) takeForm(sess *Session) (map[string]string, bool) {
 func (s *Server) targetAdd(w http.ResponseWriter, r *http.Request, sess *Session) {
 	t, err := TargetFromForm(r.PostFormValue("domain"), r.PostFormValue("asns"), r.PostFormValue("keywords"),
 		r.PostFormValue("ignore"), r.PostFormValue("interval"), r.PostFormValue("notes"))
+	if err == nil && r.PostFormValue("authorised") != "1" {
+		err = errNotAuthorised
+	}
 	if err == nil {
 		var id int64
 		if id, err = s.store.AddTarget(t); err == nil {
 			opts := s.firstScanOptions(r, t.Domain)
-			s.audit(sess, r, "target.add", t.Domain, strings.Join(opts, ", "))
+			s.audit(sess, r, "target.add", t.Domain, strings.Join(append([]string{authorisedNote}, opts...), ", "))
 			s.log.Info("target added", "domain", t.Domain, "by", sess.Username, "first_scan", strings.Join(opts, ", "))
 			s.eng.Wake()
 			msg := fmt.Sprintf("Now monitoring %s. The first scan (baseline) is starting; no alerts are sent for what already exists.", t.Domain)
@@ -1021,6 +1030,12 @@ func (s *Server) targetAdd(w http.ResponseWriter, r *http.Request, sess *Session
 	s.flash(sess, "bad", err.Error())
 	http.Redirect(w, r, "/#add", http.StatusSeeOther)
 }
+
+// errNotAuthorised refuses a new domain whose confirmation box was not accepted, and
+// authorisedNote records in the audit log that it was.
+var errNotAuthorised = errors.New("not added: confirm that you have authorisation to carry out this scan")
+
+const authorisedNote = "confirmed authorisation to scan"
 
 // firstScanOptions applies the "First scan" boxes of the add form as one-shot
 // requests for the new domain's first scan and names what was asked for.
@@ -1338,6 +1353,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 	} else {
 		trust = ""
 	}
+	list, assigned := filterAssigned(list, q.Get("assigned"), sess.Username)
 	// Type: the finding titles present after the other filters, so a whole kind (say every
 	// look-alike domain) can be listed, selected and triaged in one go.
 	types, kind := findingTypes(list), q.Get("type")
@@ -1386,7 +1402,10 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 	}
 	data := map[string]any{
 		"Title": "Findings", "Nav": "findings", "Findings": list, "Targets": names, "Target": root, "Status": status, "Severity": sev, "Trust": trust,
-		"Next": r.URL.RequestURI(), "Grouped": grouped, "PerHost": perHost, "Types": types, "Type": kind, "BulkMax": bulkMax,
+		"Next": r.URL.RequestURI(), "Grouped": grouped, "PerHost": perHost, "Types": types, "Type": kind, "BulkMax": bulkMax, "Assigned": assigned,
+	}
+	if roleLevel(sess.Role) >= permTriage {
+		data["Users"] = s.assignableUsers()
 	}
 	// One domain chosen: this is that domain's page, with its scan controls, settings and inventory.
 	if root != "" {
