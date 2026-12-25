@@ -60,5 +60,18 @@ $dp = if ($did) { (Invoke-Page $a $B "/findings/$did/evidence").b } else { '' }
 Check 'EV-2.13' 'dangling-CNAME evidence links the published CNAME record, not crt.sh' (($dp -match 'dns\.google/resolve\?type=CNAME&amp;name=staging\.acme-corp\.test') -and ($dp -notmatch 'crt\.sh')) "finding $did"
 Check 'EV-2.12' 'unknown finding id is a 404' ((Invoke-Page $a $B '/findings/99999/evidence').c -eq 404)
 
+# --- EV-3: a finding gets a person and a due date
+$null = Post $a "/findings/$id/assign" @{ assignee = 'nobody-here'; due = '' }
+Check 'EV-3.1' 'an unknown person is refused' ((Invoke-Page $a $B "/findings/$id/evidence").b -notmatch '<dt>Assigned to</dt>')
+$null = Post $a "/findings/$id/assign" @{ assignee = 'uatadmin'; due = '2026-01-02' }
+$as = (Invoke-Page $a $B "/findings/$id/evidence").b
+Check 'EV-3.2' 'evidence page shows the person, the due date and Overdue' (($as -match 'uatadmin, due 2026-01-02') -and ($as -match '>Overdue<'))
+$me = (Invoke-Page $a $B '/findings?assigned=me').b; $none = (Invoke-Page $a $B '/findings?assigned=none').b; $late = (Invoke-Page $a $B '/findings?assigned=overdue').b
+Check 'EV-3.3' 'To me and Overdue list it, To nobody does not' (($me -match "/findings/$id/evidence") -and ($late -match "/findings/$id/evidence") -and ($none -notmatch "/findings/$id/evidence"))
+Check 'EV-3.4' 'a viewer cannot assign' ((Post $vw "/findings/$id/assign" @{ assignee = 'uatviewer' }).c -eq 403)
+Check 'EV-3.5' 'the assignment is audited' ((Invoke-Page $a $B '/audit').b -match 'assigned to uatadmin, due 2026-01-02')
+$null = Post $a "/findings/$id/assign" @{ assignee = ''; due = '' }
+Check 'EV-3.6' 'an assignment can be cleared' ((Invoke-Page $a $B "/findings/$id/evidence").b -notmatch '<dt>Assigned to</dt>')
+
 $script:Results | Export-Csv (OutPath 'evidence-results.csv') -NoTypeInformation
 "{0} passed, {1} failed" -f @($script:Results | Where-Object Result -eq 'PASS').Count, @($script:Results | Where-Object Result -eq 'FAIL').Count
