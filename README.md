@@ -86,7 +86,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 
 | Page | Purpose |
 |---|---|
-| Dashboard | Add domains, see status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
+| Dashboard | Add domains, see what needs attention, status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
 | Findings | Severity, finding, source of evidence, risk, recommended fix; accept risk / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
 | Threat intelligence | Threats that concern you, a lookup for addresses, domains, CVEs and names, exploited vulnerabilities on your addresses, newly exploited ones, and ransomware claims |

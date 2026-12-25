@@ -256,6 +256,9 @@ func TestRansomClaimByNameIsReportedOnce(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d findings for one claim", n)
 	}
+	if a, err := h.eng.Attention(); err != nil || len(a) != 1 || a[0].N != 1 || a[0].Severity != "medium" {
+		t.Errorf("attention: %+v %v", a, err)
+	}
 }
 
 func TestParseStealers(t *testing.T) {

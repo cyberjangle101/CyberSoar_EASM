@@ -131,6 +131,8 @@ $ad = Post $a '/suppliers' @{ suppliers = "Some Supplier Limited`nQuiet Partner,
 $sp = (Invoke-Page $a $B '/suppliers').b
 Check 'NS-8.2' 'a supplier named by a ransomware group is shown at once, as a possible match' (($sp -match '>POSSIBLE<') -and ($sp -match 'Some Supplier Ltd'))
 Check 'NS-8.3' 'the other supplier has no claim, and a name that says nothing was refused' (($sp -match 'quiet-partner\.test') -and ($sp -match 'None found') -and (($ad.b + $sp) -match 'Not added'))
+$dh = (Invoke-Page $a $B '/').b
+Check 'NS-9.1' 'the dashboard lists the supplier and the threat findings under Needs attention' (($dh -match 'Needs attention') -and ($dh -match 'supplier named by a ransomware group') -and ($dh -match 'open threat finding'))
 $sid = [regex]::Match($sp, '/suppliers/(\d+)/review').Groups[1].Value
 Check 'NS-8.4' 'a viewer sees the list and cannot change it' (((Invoke-Page $vw $B '/suppliers').b -match 'Some Supplier') -and ((Post $vw "/suppliers/$sid/review" @{}).c -eq 403))
 $null = Post $a "/suppliers/$sid/review" @{}

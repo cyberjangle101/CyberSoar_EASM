@@ -85,7 +85,7 @@ func (s *Server) suppliersAdd(w http.ResponseWriter, r *http.Request, sess *Sess
 		msg += fmt.Sprintf(" %d already on the list.", n)
 	}
 	if s.eng.feeds.LoadStored(feedRansom); s.eng.feeds.Loaded(feedRansom).IsZero() {
-		s.eng.lastSuppliers.Store(0) // nothing to compare with yet: download it now, not in an hour
+		s.eng.lastWatch.Store(0) // nothing to compare with yet: download it now, not in an hour
 		s.eng.Wake()
 	}
 	kind := "good"

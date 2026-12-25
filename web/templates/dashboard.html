@@ -24,6 +24,12 @@
 </div>
 {{if .Stats.UnconfirmedFindings}}<div class="flash warn noprint" role="status"><strong>{{.Stats.UnconfirmedFindings}} unconfirmed finding{{if ne .Stats.UnconfirmedFindings 1}}s{{end}}</strong>, such as possible vulnerabilities (CVEs), come from one exposure-data source only, which is often out of date. They are not counted or alerted until a second source agrees: the agent's own active check, or an analyst who confirms them. <a href="/findings?trust=unconfirmed">Review them</a></div>{{end}}
 
+{{if .Attention}}
+<section class="card" id="attention">
+  <h2>Needs attention</h2>
+  <ul>{{range .Attention}}<li><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span> <a href="{{.Href}}">{{.Text}}</a>{{if .Note}} <span class="muted small">{{.Note}}</span>{{end}}</li>{{end}}</ul>
+</section>
+{{end}}
 {{if .IsAdmin}}
 <section class="card" id="add">
   <h2>Add a domain to monitor</h2>

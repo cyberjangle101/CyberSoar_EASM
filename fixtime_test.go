@@ -128,6 +128,9 @@ func TestTimeToFixTargets(t *testing.T) {
 	if s, _ := e.store.LoadSettings(); s.FixDaysHigh != 30 || s.FixDaysLow != 0 {
 		t.Fatalf("not saved: %d %d", s.FixDaysHigh, s.FixDaysLow)
 	}
+	if _, home, _ := admin.get("/"); !strings.Contains(home, `<a href="/findings?assigned=overdue">1 finding past its due date</a>`) {
+		t.Error("the dashboard does not point at the overdue finding")
+	}
 	_, body, _ := admin.get("/findings?assigned=overdue")
 	if !strings.Contains(body, "old.example.test") || strings.Contains(body, "new.example.test") || !strings.Contains(body, "target was") {
 		t.Error("the overdue filter does not follow the target")

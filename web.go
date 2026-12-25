@@ -970,6 +970,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, sess *Session
 		s.serverError(w, r, sess, err)
 		return
 	}
+	attention, err := s.eng.Attention()
+	if err != nil {
+		s.serverError(w, r, sess, err)
+		return
+	}
 	settings, _ := s.store.LoadSettings()
 	refresh := 0
 	for _, t := range rows {
@@ -984,7 +989,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, sess *Session
 	s.render(w, r, sess, "dashboard", http.StatusOK, map[string]any{
 		"Title": "Dashboard", "Nav": "dashboard", "Stats": stats, "Rows": rows, "Scans": scans,
 		"Settings": settings, "SMTPOff": !settings.SMTPEnabled, "Refresh": refresh, "Form": form,
-		"ShowGuide": s.guideWanted(sess),
+		"ShowGuide": s.guideWanted(sess), "Attention": attention,
 	})
 }
 
@@ -1445,7 +1450,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 var eventKinds = []string{"subdomain", "cert", "dns-a", "dns-aaaa", "dns-cname", "dns-ns", "dns-mx", "dns-txt",
 	"dangling-cname", "dangling-ns", "dangling-mx", "dns-wildcard", "domain-unlocked", "ct-unauthorized-ca", "shadow-it-ct-subdomain",
 	"asn-unexpected", "private-ip", "email-auth", "dns-removed", "host-gone", "service-removed", "finding-resolved", "web-service", "related-domain", "lookalike-domain", "archived-exposure", "leaked-credentials", "repo-exposure",
-	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service", supplierKind}
+	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service", supplierKind, exploitedKind}
 
 // events renders the change log.
 func (s *Server) events(w http.ResponseWriter, r *http.Request, sess *Session) {

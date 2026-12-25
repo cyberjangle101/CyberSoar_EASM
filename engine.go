@@ -37,13 +37,13 @@ type Engine struct {
 	mu        sync.Mutex
 	lastPrune time.Time
 
-	lastSuppliers atomic.Int64 // when the watch list was checked, Unix seconds (suppliers.go)
-	supChecking   atomic.Bool
-	active        map[int64]string // target id -> domain, scans in flight
-	stops         map[int64]context.CancelCauseFunc
-	stopReq       map[int64]error // a stop asked for before the scan registered its cancel func
-	wg            sync.WaitGroup
-	alertMu       sync.Mutex // one alert flush at a time so batches never duplicate
+	lastWatch atomic.Int64 // when the threat checks ran, Unix seconds (exploited.go)
+	watching  atomic.Bool
+	active    map[int64]string // target id -> domain, scans in flight
+	stops     map[int64]context.CancelCauseFunc
+	stopReq   map[int64]error // a stop asked for before the scan registered its cancel func
+	wg        sync.WaitGroup
+	alertMu   sync.Mutex // one alert flush at a time so batches never duplicate
 
 	progress *ProgressBoard
 	// tickEvery is how often the scheduler looks for domains whose next scan time has passed.
@@ -422,7 +422,7 @@ func (e *Engine) housekeeping(ctx context.Context) {
 		}
 	}
 	e.expireAcceptances()
-	e.maybeCheckSuppliers(ctx)
+	e.maybeWatchThreats(ctx)
 	e.maybeDigest(ctx)
 	e.maybeBackup()
 	e.maybeHealthCheck(ctx)
@@ -507,6 +507,9 @@ func (e *Engine) SendDigest(ctx context.Context, period time.Duration) error {
 	since := time.Now().Add(-period)
 	rep, err := BuildReport(e.store, "", since, 0)
 	if err != nil {
+		return err
+	}
+	if rep.Attention, err = e.Attention(); err != nil {
 		return err
 	}
 	subject, plain, htmlBody := renderDigest(rep, cfg)

@@ -64,7 +64,7 @@ func TestSupplierWatchAlertsOnce(t *testing.T) {
 	h.saveSettings(st)
 	check := func() {
 		t.Helper()
-		if err := h.eng.watchSuppliers(testCtx(t)); err != nil {
+		if err := h.eng.watchThreats(testCtx(t)); err != nil {
 			t.Fatal(err)
 		}
 	}

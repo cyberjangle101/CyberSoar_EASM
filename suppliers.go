@@ -2,14 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
-	"runtime/debug"
 	"sort"
 	"strings"
-	"time"
 )
 
 // The supplier watch list: organisations you depend on. Their names are compared, on this
@@ -18,9 +15,8 @@ import (
 // they must not change your own scores and reports.
 
 const (
-	maxSuppliers     = 500
-	supplierKind     = "supplier-claim" // event kind
-	supplierInterval = time.Hour        // the claims list itself is downloaded less often (feedRefresh)
+	maxSuppliers = 500
+	supplierKind = "supplier-claim" // event kind
 )
 
 // Supplier is one organisation on the watch list.
@@ -295,54 +291,19 @@ func (e *Engine) CheckSuppliers(list []Supplier, alert bool) (int, error) {
 	return e.store.RecordSupplierClaims(list, found, alert)
 }
 
-// maybeCheckSuppliers checks the watch list every hour in the background, so it works
-// between scans and also when no domain is monitored.
-func (e *Engine) maybeCheckSuppliers(ctx context.Context) {
-	if time.Since(time.Unix(e.lastSuppliers.Load(), 0)) < supplierInterval || !e.supChecking.CompareAndSwap(false, true) {
-		return
-	}
-	e.lastSuppliers.Store(time.Now().Unix())
-	e.wg.Add(1)
-	go func() {
-		defer e.wg.Done()
-		defer e.supChecking.Store(false)
-		defer func() {
-			if r := recover(); r != nil { // must never end the agent (crashes.go)
-				e.log.Error("panic in the supplier check (daemon continues)", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			}
-		}()
-		if err := e.watchSuppliers(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			e.log.Warn("supplier check failed; it runs again in an hour", "err", err)
-		}
-	}()
-}
-
-// watchSuppliers updates the claims list, records new claims and sends their alerts.
-func (e *Engine) watchSuppliers(ctx context.Context) error {
-	cfg, _, err := e.config()
-	if err != nil || !cfg.Intel.Ransomware {
-		return err
+// watchSuppliers updates the claims list and records new claims. It runs every hour
+// (exploited.go), so it works between scans and also when no domain is monitored.
+func (e *Engine) watchSuppliers(ctx context.Context, cfg *Config) (int, error) {
+	if !cfg.Intel.Ransomware {
+		return 0, nil
 	}
 	list, err := e.store.ListSuppliers()
 	if err != nil || len(list) == 0 {
-		return err // nobody to watch: no download either
+		return 0, err // nobody to watch: no download either
 	}
 	e.feeds.Refresh(ctx, feedRansom)
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return 0, ctx.Err()
 	}
-	n, err := e.CheckSuppliers(list, true)
-	if err != nil || n == 0 {
-		return err
-	}
-	e.log.Info("ransomware claims about suppliers", "new", n)
-	sctx, cancel := context.WithCancel(ctx) // ends the resolver this scanner is made with
-	defer cancel()
-	sc := e.newScanner(cfg, NewResolver(sctx, cfg.DNS))
-	sc.SetHealth(e.health)
-	e.alertMu.Lock()
-	defer e.alertMu.Unlock()
-	sc.FlushAlerts(ctx)
-	sc.DispatchChannels(ctx)
-	return nil
+	return e.CheckSuppliers(list, true)
 }
