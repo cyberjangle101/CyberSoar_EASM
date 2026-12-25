@@ -52,7 +52,7 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 2. Run it (Windows: double-click `easm-agent.exe`) and choose a key passphrase, or on Windows press Enter to protect the key with your Windows account.
 3. The web interface opens in your browser (**https://127.0.0.1:8080**) with the one-time setup code filled in; create the first administrator account.
 4. **Settings** → configure email (SMTP) and press *Send test email*.
-5. **Dashboard** → *Add an entity to monitor*: enter `example.com` and confirm that you have authorisation to scan it. Optionally add expected ASNs,
+5. **Dashboard** → *Add a domain to monitor*: enter `example.com` and confirm that you have authorisation to scan it. Optionally add expected ASNs,
    organisation keywords and ignore patterns. Scanning starts immediately.
 
 The first scan of a domain is a baseline: it records what exists today without alerting on it,
@@ -69,7 +69,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 * **Resolution:** A/AAAA/CNAME/NS/MX/TXT via 1.1.1.1 and 8.8.8.8, bounded workers and a global QPS cap, wildcard-DNS detection.
 * **Ownership:** Team Cymru DNS WHOIS (RIPEstat fallback) maps IPs to ASN/organisation; addresses outside your expected ASNs/keywords raise a HIGH finding.
 * **Exposure intelligence:** open ports, CVEs and risk tags per IP, and domain expiry (see below).
-* **Findings:** every finding lists its *source of evidence*, the *risk* and the *recommended fix*. Findings can be acknowledged and auto-resolve when fixed. The full rule list (rule IDs, triggers, severities, and every path, product, port and platform checked) is in **[docs/RULES.md](docs/RULES.md)**, which is generated from the code.
+* **Findings:** every finding lists its *source of evidence*, the *risk* and the *recommended fix*. You can accept the risk of a finding, and findings auto-resolve when fixed. The full rule list (rule IDs, triggers, severities, and every path, product, port and platform checked) is in **[docs/RULES.md](docs/RULES.md)**, which is generated from the code.
 * **Alerts:** HTML + plaintext email (STARTTLS / implicit TLS), plus an optional daily/weekly digest that includes the same source/risk/fix text.
 * **Reports:** per-domain or all-domain report page, CSV exports (inventory, findings, assets) and JSON.
 * **Users:** admin, analyst and read-only viewer roles; local accounts with optional two-factor sign-in, or Active Directory sign-in (Settings → Active Directory).
@@ -85,8 +85,8 @@ To run it on a server for several people, see *Workstation or server* below. For
 
 | Page | Purpose |
 |---|---|
-| Dashboard | Add entities, see status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
-| Findings | Severity, finding, source of evidence, risk, recommended fix; acknowledge / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
+| Dashboard | Add domains, see status and open findings. Running scans show a live percentage bar with the current stage (e.g. "Resolving DNS · 120 of 400 hosts") and flag a source that has gone quiet |
+| Findings | Severity, finding, source of evidence, risk, recommended fix; accept risk / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
 | Events | The change log that drives email alerts |
 | Assistant | Ask questions about the stored data in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). Uses any OpenAI-compatible model server (a local Ollama by default; a hosted one with a key) and is strictly read-only: it can search and summarise, never start scans or change anything |
@@ -114,7 +114,7 @@ Notes:
 * Keys are entered in **Settings**, stored AES-256-GCM encrypted, never displayed again, and scrubbed from logs and error messages. A rejected key stops further requests to that service for the rest of the scan.
 * **These services receive the IP addresses (and, for Shodan DNS, VirusTotal and OTX, the domain names) you monitor.** These lookups never touch your hosts: the agent connects to them only when you switch on active checks (Settings → Active checks, off by default). Each source is opt-in or can be switched off.
 * Findings from these sources come from third-party scan data that may be days old, and CVEs are inferred from service banners (back-ported fixes can make some false positives). Treat them as leads to verify.
-* Addresses tagged `cdn`, and addresses outside an entity's expected ASNs, are inventoried but do **not** raise exposure findings, because they are not yours to fix.
+* Addresses tagged `cdn`, and addresses outside a domain's expected ASNs, are inventoried but do **not** raise exposure findings, because they are not yours to fix.
 * Answers are cached for 24 hours and capped per scan (default 250 IPs per source) so large estates are covered over several scans. A finding is auto-resolved only when a fresh answer was obtained; an outage or stale cache never closes one.
 * Free-tier terms apply to InternetDB and the other services, and several limit commercial use. What each one asks for is in [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md).
 

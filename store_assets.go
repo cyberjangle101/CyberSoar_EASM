@@ -202,7 +202,7 @@ func (s *Store) assetDomains(root string) ([]Asset, error) {
 		a.Type = "domain"
 		var d []string
 		if cname != "" {
-			d = append(d, "CNAME â†’ "+cname)
+			d = append(d, "CNAME → "+cname)
 		}
 		if addrs != "" {
 			d = append(d, "resolves to "+addrs)
@@ -243,7 +243,7 @@ func (s *Store) assetIPs(root string, asn map[string]string, ports map[string][]
 		if n := asn[a.Value]; n != "" {
 			d = append(d, n)
 		}
-		d = append(d, fmt.Sprintf("%d host(s): %s%s", len(hs), strings.Join(shown, ", "), map[bool]string{true: ", â€¦", false: ""}[len(hs) > len(shown)]))
+		d = append(d, fmt.Sprintf("%s: %s%s", countOf(len(hs), "host", "hosts"), strings.Join(shown, ", "), map[bool]string{true: ", …", false: ""}[len(hs) > len(shown)]))
 		if p := ports[a.Value]; len(p) > 0 {
 			d = append(d, "open ports "+strings.Join(p, ", "))
 		}
@@ -324,7 +324,7 @@ func (s *Store) assetCerts(root string) ([]Asset, error) {
 		if a.Value == "" {
 			a.Value = strings.SplitN(names, ",", 2)[0]
 		}
-		a.Details = fmt.Sprintf("issuer %s; valid %s â†’ %s; names: %s", truncate(issuer, 60), shortDate(nb), shortDate(na), truncate(names, 120))
+		a.Details = fmt.Sprintf("issuer %s; valid %s → %s; names: %s", truncate(issuer, 60), shortDate(nb), shortDate(na), truncate(names, 120))
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -427,7 +427,7 @@ func (s *Store) assetRegistration(root string) ([]Asset, error) {
 
 func orDash(s string) string {
 	if s == "" {
-		return "â€”"
+		return "—"
 	}
 	return s
 }

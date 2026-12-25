@@ -123,3 +123,14 @@ document.addEventListener('submit', function (e) {
   document.addEventListener('change', function (e) { if (e.target && e.target.matches && e.target.matches('input[name="id"][form="bulk"]')) { count(); } });
   count();
 })();
+
+// A table wider than its box scrolls sideways: let the keyboard reach it too.
+(function () {
+  function mark() {
+    document.querySelectorAll('.scroll, .tabs').forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) { el.tabIndex = 0; } else { el.removeAttribute('tabindex'); }
+    });
+  }
+  mark();
+  window.addEventListener('resize', mark);
+})();

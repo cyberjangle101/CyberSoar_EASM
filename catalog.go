@@ -45,7 +45,7 @@ var findingCatalog = map[string]FindingInfo{
 		Title:    "New host appeared in Certificate Transparency and is live",
 		Source:   "Certificate Transparency logs (crt.sh, CertSpotter), DNS, and the active web check where enabled",
 		Risk:     "A certificate was issued for a name nobody had seen before, and the name is live. That is someone publishing a new service under your domain, which may not have been reviewed for security or may not be yours at all.",
-		Solution: "Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, acknowledge the finding.",
+		Solution: "Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, accept the risk on the finding.",
 	},
 	"lookalike-domain": {
 		Title:    "A look-alike of your domain is registered",
@@ -335,9 +335,9 @@ var findingCatalog = map[string]FindingInfo{
 	"asn-unexpected": {
 		Title:  "Address outside expected ownership",
 		Source: "DNS resolvers + ASN mapping (Team Cymru DNS WHOIS, RIPEstat fallback)",
-		Risk: "The hostname resolves to a network that is not on this entity's list of expected ASNs or organisation keywords. " +
+		Risk: "The hostname resolves to a network that is not on this domain's list of expected ASNs or organisation keywords. " +
 			"That can be shadow IT, a forgotten vendor, a hijacked or poisoned DNS record, or an asset that was never meant to be public.",
-		Solution: "Confirm who owns the address. If it is legitimate, add its ASN or organisation keyword to the entity so it stops alerting. " +
+		Solution: "Confirm who owns the address. If it is legitimate, add its ASN or organisation keyword to the domain so it stops alerting. " +
 			"If not, correct or remove the DNS record and investigate how it was created.",
 	},
 	"private-ip": {

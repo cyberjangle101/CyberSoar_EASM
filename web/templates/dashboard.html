@@ -26,7 +26,7 @@
 
 {{if .IsAdmin}}
 <section class="card" id="add">
-  <h2>Add an entity to monitor</h2>
+  <h2>Add a domain to monitor</h2>
   <p class="muted">Enter a root domain. The agent finds its subdomains and certificates, resolves them, checks who owns the addresses, and then watches for changes on a schedule. The first scan is silent (it just records what exists today).</p>
   <form method="post" action="/targets" class="grid" data-confirm="Do you confirm that you have authorisation to carry out this scan?" data-confirm-field="authorised"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -71,7 +71,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Finished</th><th>Domain</th><th>Result</th><th class="num">Hosts</th><th class="num">New hosts</th><th class="num">New records</th><th class="num">New findings</th></tr></thead>
     <tbody>{{range .Scans}}<tr>
-      <td>{{ts .Finished}}</td><td>{{.Root}}</td>
+      <td class="when">{{ts .Finished}}</td><td class="dom" title="{{.Root}}">{{.Root}}</td>
       <td>{{if eq .Status "ok"}}<span class="badge good">ok</span>{{else}}<span class="badge bad">{{.Status}}</span> <span class="muted small">{{.Error}}</span>{{end}}</td>
       <td class="num">{{.Hosts}}</td><td class="num">{{.NewSubdomains}}</td><td class="num">{{.NewRecords}}</td><td class="num">{{.NewFindings}}</td>
     </tr>{{end}}</tbody>

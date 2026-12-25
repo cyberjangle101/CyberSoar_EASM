@@ -1,10 +1,10 @@
 {{define "content"}}
 <h1>My account</h1>
-<section class="card narrow">
+<section class="card">
   <h2>Change password</h2>
   <p class="muted">Signed in as <strong>{{.User}}</strong> ({{.RoleLabel}}).</p>
   {{if .Directory}}<p>Your password is managed in Active Directory, so it cannot be changed here.</p>{{else}}
-  <form method="post" action="/account/password"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+  <form method="post" action="/account/password" class="short"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
     <label>New password <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>

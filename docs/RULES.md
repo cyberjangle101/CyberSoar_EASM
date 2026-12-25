@@ -127,8 +127,8 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Triggered when:** An address the domain's names resolve to is announced by a network (ASN) or organisation outside the expected ownership configured for the domain.
 * **Severity:** High
 * **Evidence:** DNS resolvers + ASN mapping (Team Cymru DNS WHOIS, RIPEstat fallback)
-* **Why it matters:** The hostname resolves to a network that is not on this entity's list of expected ASNs or organisation keywords. That can be shadow IT, a forgotten vendor, a hijacked or poisoned DNS record, or an asset that was never meant to be public.
-* **What to do:** Confirm who owns the address. If it is legitimate, add its ASN or organisation keyword to the entity so it stops alerting. If not, correct or remove the DNS record and investigate how it was created.
+* **Why it matters:** The hostname resolves to a network that is not on this domain's list of expected ASNs or organisation keywords. That can be shadow IT, a forgotten vendor, a hijacked or poisoned DNS record, or an asset that was never meant to be public.
+* **What to do:** Confirm who owns the address. If it is legitimate, add its ASN or organisation keyword to the domain so it stops alerting. If not, correct or remove the DNS record and investigate how it was created.
 
 ### EASM-DNS-004: No CAA record
 
@@ -542,7 +542,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Severity:** Medium when the active web check reached a web service on it, otherwise Low
 * **Evidence:** Certificate Transparency logs (crt.sh, CertSpotter), DNS, and the active web check where enabled
 * **Why it matters:** A certificate was issued for a name nobody had seen before, and the name is live. That is someone publishing a new service under your domain, which may not have been reviewed for security or may not be yours at all.
-* **What to do:** Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, acknowledge the finding.
+* **What to do:** Find the owner of the new service and confirm it is approved and maintained. If it is not wanted, remove its DNS records. Once reviewed, accept the risk on the finding.
 
 ## Web exposure
 

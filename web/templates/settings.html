@@ -283,7 +283,7 @@
 
     <h3>Recent connections</h3>
     {{if .Recent}}<div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>Client</th><th>Token</th></tr></thead>
-      <tbody>{{range .Recent}}<tr><td>{{ts .TS}}</td><td>{{.Actor}}</td><td>{{.Target}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
+      <tbody>{{range .Recent}}<tr><td class="when">{{ts .TS}}</td><td>{{.Actor}}</td><td>{{.Target}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
     <p class="muted small">Every connection and every rescan an assistant asks for is in the <a href="/audit?action=mcp.">audit log</a>. Revoking the token cuts the assistant off at once.</p>
     {{else}}<p class="muted small">No assistant has connected yet. Connections are recorded in the <a href="/audit">audit log</a>.</p>{{end}}
     <p class="muted small">Streamable HTTP transport, protocol revisions {{.Versions}}. See <span class="mono">docs/MCP.md</span> for details.</p>

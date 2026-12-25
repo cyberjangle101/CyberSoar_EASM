@@ -13,7 +13,7 @@
 {{end}}
 {{if .On}}
 <section class="card">
-  <p>Two-factor sign-in is <strong>on</strong>. You have {{.Left}} recovery code(s) left.</p>
+  <p>Two-factor sign-in is <strong>on</strong>. You have {{count .Left "recovery code" "recovery codes"}} left.</p>
   <h2>New recovery codes</h2>
   <form method="post" action="/account/2fa/recovery" class="settings"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
     <input type="hidden" name="csrf" value="{{.CSRF}}">

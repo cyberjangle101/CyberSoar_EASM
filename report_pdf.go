@@ -415,7 +415,7 @@ func (d *pdfDoc) table(cols []pdfCol, rows [][]pdfCell, size float64) {
 	header()
 	for ri, row := range rows {
 		if ri >= rowCap {
-			d.para(fmt.Sprintf("… %d more row(s) not shown. Export the CSV for the complete list.", len(rows)-rowCap), 8, pdfMuted)
+			d.para(fmt.Sprintf("… %d more not shown. Export the CSV for the complete list.", len(rows)-rowCap), 8, pdfMuted)
 			break
 		}
 		// height of the tallest cell
@@ -591,7 +591,7 @@ func (d *pdfDoc) detail(rep *Report) {
 	}
 	for i, g := range rep.ByAsset {
 		if i >= rowCap/2 {
-			d.para(fmt.Sprintf("… %d more asset(s) not shown. Export the findings CSV for the complete list.", len(rep.ByAsset)-i), 8, pdfMuted)
+			d.para(fmt.Sprintf("… %d more not shown. Export the findings CSV for the complete list.", len(rep.ByAsset)-i), 8, pdfMuted)
 			break
 		}
 		d.ensure(26)

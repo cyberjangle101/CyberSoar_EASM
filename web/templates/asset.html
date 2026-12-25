@@ -37,7 +37,7 @@
       <td><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span></td>
       <td><strong>{{$i.Title}}</strong></td>
       <td class="prose small">{{.Detail}}</td>
-      <td>{{.Status}}</td><td>{{ts .FirstSeen}}</td>
+      <td>{{statusLabel .Status}}</td><td class="when">{{ts .FirstSeen}}</td>
     </tr>{{end}}</tbody>
   </table></div>
 </section>

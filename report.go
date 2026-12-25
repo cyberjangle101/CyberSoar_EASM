@@ -259,7 +259,7 @@ const digestHTML = `<!doctype html><html><body style="font-family:Segoe UI,Arial
 <tr style="background:#f0f4f8"><th align="left" style="border:1px solid #d9e2ec">When (UTC)</th><th align="left" style="border:1px solid #d9e2ec">Type</th><th align="left" style="border:1px solid #d9e2ec">Host</th><th align="left" style="border:1px solid #d9e2ec">Detail</th></tr>
 {{range .Changes}}<tr><td style="border:1px solid #d9e2ec">{{.TS}}</td><td style="border:1px solid #d9e2ec">{{.Kind}}</td><td style="border:1px solid #d9e2ec;font-family:Consolas,monospace">{{.Host}}</td><td style="border:1px solid #d9e2ec;font-family:Consolas,monospace;font-size:12px">{{.Detail}}</td></tr>
 {{end}}</table>{{end}}
-{{if .OmittedChanges}}<p style="color:#52606d">…and {{.OmittedChanges}} more change(s) not shown. Open the dashboard for the full list.</p>{{end}}
+{{if .OmittedChanges}}<p style="color:#52606d">…and {{.OmittedChanges}} more not shown. Open the dashboard for the full list.</p>{{end}}
 {{if .PublicURL}}<p><a href="{{.PublicURL}}/report">Open the full report</a></p>{{end}}
 </body></html>`
 
@@ -271,7 +271,7 @@ func renderDigest(rep *Report, cfg *Config) (subject, plain, htmlBody string) {
 	maxChanges := cfg.Alerts.MaxRows
 	d := digestData{
 		Agent: agent, Generated: rep.Generated.UTC().Format("2006-01-02 15:04 UTC"), Scope: rep.Scope, Report: rep,
-		Period:   fmt.Sprintf("last %d day(s)", rep.Days),
+		Period:   "last " + countOf(rep.Days, "day", "days"),
 		Findings: rep.Findings, Changes: rep.Changes, PublicURL: cfg.PublicURL, SevColor: sevColor,
 	}
 	if len(d.Changes) > maxChanges {
@@ -287,8 +287,9 @@ func renderDigest(rep *Report, cfg *Config) (subject, plain, htmlBody string) {
 		hb.Reset()
 		hb.WriteString("<p>HTML rendering failed; see the plain-text part.</p>")
 	}
-	subject = fmt.Sprintf("%s report: %d host(s), %d open finding(s), %d change(s) in the last %d day(s)",
-		cfg.SMTP.SubjectPrefix, d.TotalHosts, d.TotalFindings, len(rep.Changes), rep.Days)
+	subject = fmt.Sprintf("%s report: %s, %s, %s in the last %s",
+		cfg.SMTP.SubjectPrefix, countOf(d.TotalHosts, "host", "hosts"), countOf(d.TotalFindings, "open finding", "open findings"),
+		countOf(len(rep.Changes), "change", "changes"), countOf(rep.Days, "day", "days"))
 
 	var pb bytes.Buffer
 	_, _ = fmt.Fprintf(&pb, "EASM report: %s\nDomains: %s\n%s | generated %s | prepared by %s | agent %s\n\n",

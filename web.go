@@ -126,6 +126,8 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 		"verifyLabel": verifyLabel,
 		"trustLabel":  trustLabel,
+		"statusLabel": statusLabel,
+		"count":       countOf,
 		"thirdParty":  func(kind string) bool { return thirdPartyKinds[kind] },
 		"add":         func(a, b int) int { return a + b },
 		"sub":         func(a, b int) int { return a - b },
