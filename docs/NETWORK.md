@@ -80,7 +80,7 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `feodotracker.abuse.ch` | Feodo Tracker: botnet control servers | Every 6 hours | `feodo_enabled` |
 | `www.spamhaus.org` | Spamhaus DROP: criminal networks | Daily | `drop_enabled` |
 | `raw.githubusercontent.com` | IPsum: addresses on several blacklists | Daily | `ipsum_enabled` |
-| `www.ransomlook.io` | RansomLook: ransomware leak-site posts of the last 90 days | Every 12 hours | `ransomware_enabled` |
+| `www.ransomlook.io` | RansomLook: ransomware leak-site posts of the last 90 days; also between scans while suppliers are on the watch list (their names are never sent) | Every 12 hours | `ransomware_enabled` |
 | `raw.githubusercontent.com` | OpenPhish community feed: phishing pages | Every 12 hours | `openphish_enabled` (off by default) |
 | `ip-ranges.amazonaws.com`, `www.gstatic.com` | AWS and Google Cloud IP ranges | Daily | `cloud_ranges_enabled` |
 | `api.cloudflare.com`, `api.fastly.com`, `docs.oracle.com`, `api.github.com` | Cloudflare, Fastly, Oracle Cloud and GitHub IP ranges | Weekly | `cloud_ranges_enabled` |

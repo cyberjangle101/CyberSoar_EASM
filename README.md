@@ -18,7 +18,7 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 
 - **Passive discovery at no cost:** certificate transparency (crt.sh, CertSpotter), HackerTarget, urlscan.io and ip.thc.org with no key; more sources with free or paid keys
 - **DNS, ownership and exposure:** resolves every name, maps addresses to their network owner (Team Cymru, RIPEstat) to spot assets outside your expected networks, and adds open ports and CVEs from Shodan InternetDB and optional keyed sources
-- **Threat intelligence:** your names and addresses are compared, on your own machine, with lists of botnet servers, criminal networks and ransomware claims; one page shows what concerns you and looks up any address, domain, CVE or supplier
+- **Threat intelligence:** your names and addresses are compared, on your own machine, with lists of botnet servers, criminal networks and ransomware claims; one page shows what concerns you and looks up any address, domain, CVE or supplier. Put suppliers on a watch list to hear when a ransomware group names one
 - **Findings with evidence:** each finding gives its source of evidence, the risk and the fix, with links to check it yourself; every rule is listed in [docs/RULES.md](docs/RULES.md)
 - **Delta-only alerting:** email, Slack, Teams, webhooks, Jira, and syslog/SIEM over TLS to a collector on your own network, only when something changes, so routine scans stay quiet
 - **Web interface:** dashboard, findings, asset inventory, reports (page, PDF, CSV, JSON, SARIF, STIX), an [API](docs/API.md), and an MCP endpoint for AI assistants ([docs/MCP.md](docs/MCP.md))
@@ -90,6 +90,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 | Findings | Severity, finding, source of evidence, risk, recommended fix; accept risk / reopen, and assign to a person with a due date (filter by *To me* or *Overdue*). Choose one domain (or click it on the Dashboard) for **its page**: scan buttons, its settings at the top, then its hosts, certificates, changes and scan history |
 | Assets | One searchable inventory (click any row for its detail page: registration and certificate dates, owner/ASN, live reverse DNS, open ports, related findings): domains, IP addresses (with ASN, ports, CVEs), open services, certificates, DNS records, vulnerabilities, registration. CSV export |
 | Threat intelligence | Threats that concern you, a lookup for addresses, domains, CVEs and names, exploited vulnerabilities on your addresses, newly exploited ones, and ransomware claims |
+| Suppliers | Organisations you depend on: an alert when a ransomware group claims to have attacked one. They are never scanned or contacted |
 | Events | The change log that drives email alerts |
 | Assistant | Ask questions about the stored data in plain English ("what are my worst open findings?", "where do I see the certificate for mail.example.com?"). Uses any OpenAI-compatible model server (a local Ollama by default; a hosted one with a key) and is strictly read-only: it can search and summarise, never start scans or change anything |
 | Report | Summary for any period, CSV/JSON export |

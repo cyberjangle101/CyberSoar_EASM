@@ -16,7 +16,7 @@
   <div class="scroll"><table>
     <thead><tr><th>When</th><th>Severity</th><th>Domain</th><th>Type</th><th>Host</th><th>Detail</th><th>Email</th></tr></thead>
     <tbody>{{range .Events}}<tr>
-      <td class="when">{{ts .TS}}</td><td><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span></td><td class="dom" title="{{.Root}}">{{.Root}}</td><td>{{.Kind}}</td><td class="mono">{{.Host}}</td><td class="small detail">{{.Detail}}</td>
+      <td class="when">{{ts .TS}}</td><td><span class="badge {{sevClass .Severity}}">{{upper .Severity}}</span></td><td class="dom" title="{{.Root}}">{{if .Root}}{{.Root}}{{else}}<a href="/suppliers">Supplier</a>{{end}}</td><td>{{.Kind}}</td><td class="mono">{{.Host}}</td><td class="small detail">{{.Detail}}</td>
       <td>{{if .Baseline}}<span class="muted">baseline</span>
         {{else if not .Notified}}<span class="badge warn">queued</span>
         {{else if eq .Delivery "email"}}<span class="badge good">sent</span>

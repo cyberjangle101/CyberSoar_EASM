@@ -63,7 +63,7 @@
 
 <section class="card" id="ransomware">
   <h2>Ransomware claims</h2>
-  <p class="muted small">Who ransomware groups say they attacked. Look up a supplier&rsquo;s name above to see whether it is among them. Data: <a href="https://www.ransomlook.io/" target="_blank" rel="noopener noreferrer">RansomLook</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, shortened.</p>
+  <p class="muted small">Who ransomware groups say they attacked. Put your suppliers on the <a href="/suppliers">watch list</a> to get an alert when one is named. Data: <a href="https://www.ransomlook.io/" target="_blank" rel="noopener noreferrer">RansomLook</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, shortened.</p>
   {{if .Claims}}<p>Most active: {{range $n, $g := .Groups}}{{if $n}}, {{end}}<a href="/threats?q={{$g.Group | urlquery}}">{{$g.Group}}</a> ({{$g.N}}){{end}}.</p>
   <div class="scroll"><table>
     <thead><tr><th>Posted</th><th>Group</th><th>Claimed victim</th></tr></thead>

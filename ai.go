@@ -33,7 +33,7 @@ var errAIOff = errors.New("the AI assistant is off; an administrator can turn it
 
 // aiReadOnlyTools is the only set of tools the assistant may call. It is checked by name
 // against the MCP tool registry; anything else the model asks for is refused.
-var aiReadOnlyTools = []string{"search", "list_targets", "list_findings", "get_finding", "list_assets", "list_events", "threat_overview", "lookup_threat"}
+var aiReadOnlyTools = []string{"search", "list_targets", "list_findings", "get_finding", "list_assets", "list_events", "threat_overview", "lookup_threat", "list_suppliers"}
 
 // aiEndpoint validates a base address and returns the chat-completions URL.
 // Cleartext http is only accepted for loopback or private hosts (the same rule as

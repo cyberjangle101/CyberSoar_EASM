@@ -14,6 +14,7 @@ CyberSoar EASM has a [Model Context Protocol](https://modelcontextprotocol.io) e
 | `list_events` | Recent changes | Viewer |
 | `threat_overview` | Threat findings, exploited vulnerabilities, ransomware claims | Viewer |
 | `lookup_threat` | Check an address, domain, CVE or name against the threat lists | Viewer |
+| `list_suppliers` | The supplier watch list and the ransomware claims about it | Viewer |
 | `request_scan` | Queues a rescan of a domain that is **already** monitored | Analyst |
 
 There is no tool that adds a domain, changes or accepts a finding, changes settings or manages users, whatever the token's role.

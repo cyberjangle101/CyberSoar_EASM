@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="head"><div><h1>Suppliers</h1>
+<p class="muted">Get an alert when a ransomware group claims to have attacked an organisation you depend on. Names are compared on this machine and sent to nobody. Suppliers are never scanned or contacted.</p></div></div>
+
+{{with .V}}
+{{if not .Enabled}}<p class="flash warn" role="status">Ransomware claims are switched off, so nothing is being checked.{{if $.IsAdmin}} Switch them on in <a href="/settings#intel">Settings</a>.{{else}} An administrator can switch them on in Settings.{{end}}</p>
+{{else if not .Fetched}}<p class="flash warn" role="status">The list of claims has not been downloaded yet. The agent does that shortly after you add the first supplier; reload the page in a minute.</p>{{end}}
+
+<section class="card">
+  <h2>Watch list</h2>
+  {{if .Suppliers}}
+  <p>{{len .Suppliers}} watched, {{.Claimed}} named by a ransomware group{{if .Open}}, <strong>{{.Open}} to review</strong>{{end}}.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Supplier</th><th>Ransomware claims</th>{{if $.CanTriage}}<th></th>{{end}}</tr></thead>
+    <tbody>{{range .Suppliers}}{{$open := .Open}}<tr>
+      <td><strong>{{.Name}}</strong>{{if and .Domain (ne .Domain .Name)}}<div class="mono small">{{.Domain}}</div>{{end}}</td>
+      <td class="prose">{{range .Claims}}<div>{{if .SeenBy}}<span class="badge">REVIEWED</span>{{else if eq .How "name"}}<span class="badge sev-medium">POSSIBLE</span>{{else}}<span class="badge sev-high">NAMED</span>{{end}}
+        {{.Group}} listed &ldquo;{{.Victim}}&rdquo; on {{.Date}}.<div class="small muted">{{.Why}}{{if .SeenBy}} Reviewed by {{.SeenBy}}, {{ts .SeenAt}}.{{end}}</div></div>
+        {{else}}<span class="muted">None found</span>{{end}}</td>
+      {{if $.CanTriage}}<td class="actions">{{if $open}}<form method="post" action="/suppliers/{{.ID}}/review" class="inline"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small" type="submit" aria-label="Mark claims about {{.Name}} as reviewed">Mark reviewed</button></form>{{end}}
+        <form method="post" action="/suppliers/{{.ID}}/delete" class="inline" data-confirm="Stop watching {{.Name}}?"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small" type="submit" aria-label="Remove {{.Name}}">Remove</button></form></td>{{end}}
+    </tr>{{end}}</tbody></table></div>
+  <p class="muted small">A claim is not proof, and &ldquo;none found&rdquo; does not mean a supplier was not attacked: groups name only some victims, and only the last {{$.Days}} days are compared. Data: <a href="https://www.ransomlook.io/" target="_blank" rel="noopener noreferrer">RansomLook</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, shortened.{{if .Fetched}} Downloaded {{ts .Fetched}}.{{end}}</p>
+  {{else}}<p>No suppliers yet.</p>{{end}}
+</section>
+{{end}}
+
+{{if .CanTriage}}<section class="card">
+  <h2>Add suppliers</h2>
+  <form method="post" action="/suppliers" class="grid"> {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Go template: the csrf hidden field is checked by s.auth or checkPreCSRF */}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="wide">One per line: name, domain <textarea name="suppliers" rows="5" required placeholder="Northwind Traders Ltd, northwind.example&#10;Contoso&#10;fabrikam.example" spellcheck="false"></textarea>
+    <span class="hint">The domain is optional, but it makes a match much more certain. You can paste two columns from a spreadsheet. Up to {{.Max}} suppliers.</span></label>
+    <div class="wide"><button class="btn primary" type="submit">Add to watch list</button></div>
+  </form>
+</section>{{end}}
+{{end}}

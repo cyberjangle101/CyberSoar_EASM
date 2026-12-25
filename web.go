@@ -164,7 +164,7 @@ func NewServer(store *Store, eng *Engine, log *slog.Logger, boot *Bootstrap) (*S
 		},
 	}
 	s.tpl = map[string]*template.Template{}
-	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant", "threats"}
+	pages := []string{"login", "setup", "dashboard", "guide", "targets", "target_delete", "findings", "evidence", "events", "assets", "asset", "health", "report", "settings", "users", "account", "error", "moved", "audit", "ad", "channels", "login2fa", "twofactor", "search", "assistant", "threats", "suppliers"}
 	for _, p := range pages {
 		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/layout.html", "web/templates/progress.html", "web/templates/triage.html", "web/templates/targetstable.html", "web/templates/domain.html", "web/templates/"+p+".html")
 		if err != nil {
@@ -328,6 +328,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /account/theme", s.auth(permView, s.themeSet))
 	mux.HandleFunc("GET /search", s.auth(permView, s.search))
 	mux.HandleFunc("GET /threats", s.auth(permView, s.threats))
+	mux.HandleFunc("GET /suppliers", s.auth(permView, s.suppliers))
+	mux.HandleFunc("POST /suppliers", s.auth(permTriage, s.suppliersAdd))
+	mux.HandleFunc("POST /suppliers/{id}/review", s.auth(permTriage, s.supplierReview))
+	mux.HandleFunc("POST /suppliers/{id}/delete", s.auth(permTriage, s.supplierDelete))
 	mux.HandleFunc("GET /assistant", s.auth(permView, s.assistantView))
 	mux.HandleFunc("POST /assistant", s.auth(permView, s.assistantAsk))
 	mux.HandleFunc("POST /account/password", s.auth(permView, s.accountPassword))
@@ -346,6 +350,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/findings", s.api(permView, s.apiFindingsList))
 	mux.HandleFunc("GET /api/v1/events", s.api(permView, s.apiEvents))
 	mux.HandleFunc("GET /api/v1/assets", s.api(permView, s.apiAssets))
+	mux.HandleFunc("GET /api/v1/suppliers", s.api(permView, s.apiSuppliers))
 	mux.HandleFunc("GET /api/v1/threats", s.api(permView, s.apiThreats))
 	mux.HandleFunc("GET /api/v1/threats/lookup", s.api(permView, s.apiThreatLookup))
 	mux.HandleFunc("GET /api/v1/report", s.api(permView, s.apiReport))
@@ -1440,7 +1445,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 var eventKinds = []string{"subdomain", "cert", "dns-a", "dns-aaaa", "dns-cname", "dns-ns", "dns-mx", "dns-txt",
 	"dangling-cname", "dangling-ns", "dangling-mx", "dns-wildcard", "domain-unlocked", "ct-unauthorized-ca", "shadow-it-ct-subdomain",
 	"asn-unexpected", "private-ip", "email-auth", "dns-removed", "host-gone", "service-removed", "finding-resolved", "web-service", "related-domain", "lookalike-domain", "archived-exposure", "leaked-credentials", "repo-exposure",
-	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service"}
+	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service", supplierKind}
 
 // events renders the change log.
 func (s *Server) events(w http.ResponseWriter, r *http.Request, sess *Session) {

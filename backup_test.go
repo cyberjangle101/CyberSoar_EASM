@@ -390,7 +390,12 @@ func TestBackupDownloadFromSettings(t *testing.T) {
 	if files["easm.db"] == nil || files["easm.key"] != nil {
 		t.Error("unexpected archive contents")
 	}
-	if left, _ := filepath.Glob(filepath.Join(e.dir, ".download-*")); len(left) != 0 {
+	// The browser has the whole file a moment before the handler returns and cleans up.
+	left := []string{""}
+	for end := time.Now().Add(5 * time.Second); len(left) != 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		left, _ = filepath.Glob(filepath.Join(e.dir, ".download-*"))
+	}
+	if len(left) != 0 {
 		t.Error("temporary download file left behind")
 	}
 	// asking for the key while it is unprotected is refused with an explanation

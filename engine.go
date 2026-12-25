@@ -36,11 +36,14 @@ type Engine struct {
 
 	mu        sync.Mutex
 	lastPrune time.Time
-	active    map[int64]string // target id -> domain, scans in flight
-	stops     map[int64]context.CancelCauseFunc
-	stopReq   map[int64]error // a stop asked for before the scan registered its cancel func
-	wg        sync.WaitGroup
-	alertMu   sync.Mutex // one alert flush at a time so batches never duplicate
+
+	lastSuppliers atomic.Int64 // when the watch list was checked, Unix seconds (suppliers.go)
+	supChecking   atomic.Bool
+	active        map[int64]string // target id -> domain, scans in flight
+	stops         map[int64]context.CancelCauseFunc
+	stopReq       map[int64]error // a stop asked for before the scan registered its cancel func
+	wg            sync.WaitGroup
+	alertMu       sync.Mutex // one alert flush at a time so batches never duplicate
 
 	progress *ProgressBoard
 	// tickEvery is how often the scheduler looks for domains whose next scan time has passed.
@@ -419,6 +422,7 @@ func (e *Engine) housekeeping(ctx context.Context) {
 		}
 	}
 	e.expireAcceptances()
+	e.maybeCheckSuppliers(ctx)
 	e.maybeDigest(ctx)
 	e.maybeBackup()
 	e.maybeHealthCheck(ctx)

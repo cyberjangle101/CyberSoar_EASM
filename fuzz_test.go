@@ -364,6 +364,7 @@ func FuzzThreatFeeds(f *testing.F) {
 		f.Add(b)
 	}
 	f.Add([]byte("hxxps://a[.]test/x"))
+	f.Add([]byte("Acme Ltd, acme.example\n\"The Group\";x\nhttps://b.example/\n"))
 	f.Add([]byte(`{"employees":1,"users":"2","stealerFamilies":{"x":1},"data":{"employees_urls":[{"occurrence":1,"url":"https://a.example.test"}]}}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = parseIPsum(b)
@@ -394,6 +395,14 @@ func FuzzThreatFeeds(f *testing.F) {
 				}
 			}
 		}
+		sups, _ := parseSuppliers(string(b))
+		for i, sp := range sups {
+			sups[i].ID = int64(i + 1)
+			if sp.Name == "" || strings.ContainsAny(sp.Name, "\n\r\x00") || sp.Domain != "" && cleanHost(sp.Domain) != sp.Domain {
+				t.Fatalf("supplier %+v", sp)
+			}
+		}
+		_ = matchSuppliers(sups, []RansomClaim{{Group: "g", Victim: "Acme", Domains: []string{"acme.example"}}}, "")
 		if ind, ok := parseIndicator(string(b)); ok {
 			if ind.Value == "" || (ind.Type == "domain" || ind.Type == "ip") && cleanHost(ind.Value) != ind.Value {
 				t.Fatalf("indicator %+v", ind)

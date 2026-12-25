@@ -124,6 +124,19 @@ $lu = (Invoke-Page $vw $B '/threats?q=203%5B.%5D0%5B.%5D113%5B.%5D51').b
 Check 'NS-7.4' 'a viewer can look up a defanged address and sees whose it is' (($lu -match '>LISTED<') -and ($lu -match 'Emotet') -and ($lu -match 'files\.initech\.test'))
 Check 'NS-7.5' 'an address on no list is not called safe' (((Invoke-Page $a $B '/threats?q=192.0.2.1').b) -match 'does not prove it is harmless')
 
+# --- NS-8: supplier watch list
+$sp0 = Invoke-Page $a $B '/suppliers'
+Check 'NS-8.1' 'the Suppliers page opens and says suppliers are never scanned' (($sp0.c -eq 200) -and ($sp0.b -match 'never scanned or contacted'))
+$ad = Post $a '/suppliers' @{ suppliers = "Some Supplier Limited`nQuiet Partner, quiet-partner.test`nThe Group Ltd" }
+$sp = (Invoke-Page $a $B '/suppliers').b
+Check 'NS-8.2' 'a supplier named by a ransomware group is shown at once, as a possible match' (($sp -match '>POSSIBLE<') -and ($sp -match 'Some Supplier Ltd'))
+Check 'NS-8.3' 'the other supplier has no claim, and a name that says nothing was refused' (($sp -match 'quiet-partner\.test') -and ($sp -match 'None found') -and (($ad.b + $sp) -match 'Not added'))
+$sid = [regex]::Match($sp, '/suppliers/(\d+)/review').Groups[1].Value
+Check 'NS-8.4' 'a viewer sees the list and cannot change it' (((Invoke-Page $vw $B '/suppliers').b -match 'Some Supplier') -and ((Post $vw "/suppliers/$sid/review" @{}).c -eq 403))
+$null = Post $a "/suppliers/$sid/review" @{}
+Check 'NS-8.5' 'a claim can be marked as reviewed' ((Invoke-Page $a $B '/suppliers').b -match '>REVIEWED<')
+Check 'NS-8.6' 'suppliers are not monitored domains' ((Invoke-Page $a $B '/targets').b -notmatch 'quiet-partner')
+
 # --- NS-5: REST API and MCP (what an AI assistant sees)
 $acct = Invoke-Page $a $B '/account'
 $null = Invoke-Page $a $B '/account/tokens' @{ csrf = (Get-Csrf $acct.b); name = 'uat-viewer-token'; role = 'viewer' }

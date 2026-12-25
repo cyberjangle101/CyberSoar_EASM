@@ -479,6 +479,18 @@ var mcpTools = []mcpTool{
 		},
 	},
 	{
+		Name: "list_suppliers", Title: "Supplier watch list",
+		Description: "The organisations the user depends on and the ransomware leak-site claims about them. A claim is not proof; matched_by \"name\" may be another organisation with the same name. No claim does not mean a supplier was not attacked.",
+		Props:       map[string]any{},
+		Run: func(s *Server, _ *http.Request, _ *apiWho, _ map[string]any) (any, error) {
+			v, err := s.supplierView()
+			if err != nil {
+				return nil, err
+			}
+			return v.forAPI(), nil
+		},
+	},
+	{
 		Name: "request_scan", Title: "Rescan a monitored domain",
 		Description: "Queue a new scan of a domain that is already monitored (it cannot add new domains). Needs an analyst token. Use only when the person asks for fresh results.",
 		Props:       map[string]any{"target": str("The monitored domain to rescan.")},

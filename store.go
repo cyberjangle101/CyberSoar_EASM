@@ -112,6 +112,13 @@ var schemaStmts = []string{
 	`CREATE TABLE IF NOT EXISTS users(
 		id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
 		hash TEXT NOT NULL, role TEXT NOT NULL, created TEXT NOT NULL)`,
+	// The supplier watch list (suppliers.go). It belongs to no monitored domain.
+	`CREATE TABLE IF NOT EXISTS suppliers(
+		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, domain TEXT NOT NULL DEFAULT '',
+		added TEXT NOT NULL, added_by TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS supplier_claims(
+		supplier_id INTEGER NOT NULL, key TEXT NOT NULL, grp TEXT NOT NULL, victim TEXT NOT NULL, posted TEXT NOT NULL, how TEXT NOT NULL,
+		found TEXT NOT NULL, seen_by TEXT NOT NULL DEFAULT '', seen_at TEXT NOT NULL DEFAULT '', PRIMARY KEY(supplier_id, key))`,
 }
 
 var findingKinds = map[string]bool{"tls-expired": true, "tls-expiring": true, "tls-hostname": true, "tls-untrusted": true, "tls-legacy": true,
