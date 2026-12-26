@@ -421,7 +421,8 @@ func settingsForm(s Settings) url.Values {
 		"internetdb_enabled": s.InternetDBEnabled, "rdap_enabled": s.RDAPEnabled, "shodan_enabled": s.ShodanEnabled,
 		"shodan_domain_lookup": s.ShodanDomainLookup, "censys_enabled": s.CensysEnabled, "virustotal_enabled": s.VirusTotalEnabled,
 		"feodo_enabled": s.FeodoEnabled, "drop_enabled": s.DROPEnabled, "ipsum_enabled": s.IPsumEnabled, "ransomware_enabled": s.RansomwareEnabled,
-		"openphish_enabled": s.OpenPhishEnabled, "hudsonrock_enabled": s.HudsonRockEnabled} {
+		"openphish_enabled": s.OpenPhishEnabled, "hudsonrock_enabled": s.HudsonRockEnabled,
+		"bad_domains_enabled": s.BadDomainsEnabled, "c2intel_enabled": s.C2IntelEnabled, "exploits_enabled": s.ExploitsEnabled, "retirejs_enabled": s.RetireJSEnabled, "rpki_enabled": s.RPKIEnabled} {
 		if on {
 			v.Set(k, "on")
 		}

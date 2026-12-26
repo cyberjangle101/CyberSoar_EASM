@@ -17,7 +17,7 @@ import (
 // looking something up sends it to nobody.
 
 // threatKinds are the finding kinds shown on the Threat intelligence page.
-var threatKinds = map[string]bool{"listed-malicious": true, "ransomware-claim": true, "infostealer-exposure": true, "ip-flagged": true, "tor-exit": true,
+var threatKinds = map[string]bool{"listed-malicious": true, "ransomware-claim": true, "infostealer-exposure": true, "ip-flagged": true, "tor-exit": true, "malicious-script": true, "route-invalid": true,
 	"leaked-credentials": true, "repo-exposure": true, "lookalike-domain": true, "phishing-clone": true, "lookalike-tls-issued": true}
 
 const (
@@ -92,13 +92,19 @@ type ThreatAnswer struct {
 
 // threatLists describes the lists, with the kinds of indicator each one answers for.
 var threatLists = map[string]struct{ Label, What, For string }{
-	feedFeodo:  {"Feodo Tracker", "Botnet control servers", "ip"},
-	feedDROP:   {"Spamhaus DROP", "Criminal networks", "ip"},
-	feedIPsum:  {"IPsum", "Addresses on three or more blacklists", "ip"},
-	feedTor:    {"Tor exit list", "Tor exit nodes", "ip"},
-	feedPhish:  {"OpenPhish", "Phishing pages", "domain ip"},
-	feedRansom: {"RansomLook", "Ransomware claims, last 90 days", "domain name"},
-	feedKEV:    {"CISA KEV", "Vulnerabilities exploited in the wild", "cve"},
+	feedFeodo:      {"Feodo Tracker", "Botnet control servers", "ip"},
+	feedDROP:       {"Spamhaus DROP", "Criminal networks", "ip"},
+	feedDROP6:      {"Spamhaus DROP (IPv6)", "Criminal IPv6 networks", "ip"},
+	feedASNDROP:    {"Spamhaus ASN-DROP", "Criminal network operators", ""},
+	feedDomains:    {"HaGeZi TIF", "Malware, phishing and scam domains", "domain"},
+	feedC2Intel:    {"C2IntelFeeds", "Cobalt Strike control servers", "ip"},
+	feedMetasploit: {"Metasploit", "Vulnerabilities with a ready-made exploit", "cve"},
+	feedNuclei:     {"Nuclei", "Vulnerabilities public scanners test for", "cve"},
+	feedIPsum:      {"IPsum", "Addresses on three or more blacklists", "ip"},
+	feedTor:        {"Tor exit list", "Tor exit nodes", "ip"},
+	feedPhish:      {"OpenPhish", "Phishing pages", "domain ip"},
+	feedRansom:     {"RansomLook", "Ransomware claims, last 90 days", "domain name"},
+	feedKEV:        {"CISA KEV", "Vulnerabilities exploited in the wild", "cve"},
 }
 
 // hasMention reports whether text names value as a whole: 1.2.3.4 is not in 11.2.3.45, and
@@ -154,6 +160,9 @@ func (s *Server) lookupThreat(ind Indicator) (*ThreatAnswer, error) {
 		if n, ok := f.Drop(ind.Value); ok {
 			hit("Spamhaus DROP", "In "+n.CIDR+", a network taken over or run by criminals ("+n.SBL+")", true)
 		}
+		if w, ok := f.C2Intel(ind.Value); ok {
+			hit("C2IntelFeeds", w+" control server, seen in the last 30 days", true)
+		}
 		if f.Blacklisted(ind.Value) {
 			hit("IPsum", "On three or more public blacklists. These also catch harmless internet scanners", true)
 		}
@@ -167,6 +176,9 @@ func (s *Server) lookupThreat(ind Indicator) (*ThreatAnswer, error) {
 			hit("OpenPhish", "Phishing page on "+h+": "+defang(u), true)
 		}
 	case "domain":
+		if e, ok := f.BadDomain(ind.Value); ok {
+			hit("HaGeZi TIF", e+" is listed as used for malware, phishing or scams", true)
+		}
 		ph := f.Phishing(ind.Value)
 		for i, h := range sortedKeys(ph) {
 			if i == 10 {
@@ -199,6 +211,12 @@ func (s *Server) lookupThreat(ind Indicator) (*ThreatAnswer, error) {
 				d += ", used by ransomware"
 			}
 			hit("CISA KEV", d, true)
+		}
+		if m, ok := f.Exploit(ind.Value); ok {
+			hit("Metasploit", "Anyone can exploit it with a ready-made module: "+m.Path, true)
+		}
+		if f.PublicCheck(ind.Value) {
+			hit("Nuclei", "Public scanners test for it", false)
 		}
 		if p, ok := epssCached(ind.Value); ok {
 			hit("FIRST EPSS", fmt.Sprintf("A %.0f%% chance of exploitation in the next 30 days", p*100), false)
@@ -237,7 +255,7 @@ func (c RansomClaim) describe() string {
 // usable reports whether a list is loaded and recent enough to answer from.
 func (f *Feeds) usable(name string) bool {
 	switch name {
-	case feedKEV, feedRansom:
+	case feedKEV, feedRansom, feedMetasploit, feedNuclei:
 		return !f.Loaded(name).IsZero()
 	}
 	return f.threatFeedCurrent(name)
@@ -252,6 +270,18 @@ func (f *Feeds) entries(name string) int {
 		return len(f.feodo)
 	case feedDROP:
 		return len(f.drop)
+	case feedDROP6:
+		return len(f.drop6)
+	case feedASNDROP:
+		return len(f.asnDrop)
+	case feedDomains:
+		return len(f.domains)
+	case feedC2Intel:
+		return len(f.c2intel)
+	case feedMetasploit:
+		return len(f.metasploit)
+	case feedNuclei:
+		return len(f.nuclei)
 	case feedIPsum:
 		return len(f.ipsum)
 	case feedPhish:
@@ -333,7 +363,8 @@ func (s *Server) threatOverview() (*ThreatOverview, error) {
 	f := s.eng.feeds
 	f.LoadStored(threatFeeds...)
 	on := map[string]bool{feedFeodo: st.FeodoEnabled, feedDROP: st.DROPEnabled, feedIPsum: st.IPsumEnabled, feedPhish: st.OpenPhishEnabled,
-		feedRansom: st.RansomwareEnabled, feedKEV: st.KEVEnabled, feedTor: st.TorExitEnabled}
+		feedDROP6: st.DROPEnabled, feedASNDROP: st.DROPEnabled, feedDomains: st.BadDomainsEnabled, feedC2Intel: st.C2IntelEnabled,
+		feedMetasploit: st.ExploitsEnabled, feedNuclei: st.ExploitsEnabled, feedRansom: st.RansomwareEnabled, feedKEV: st.KEVEnabled, feedTor: st.TorExitEnabled}
 	o := &ThreatOverview{NothingYet: true}
 	for _, n := range threatFeeds {
 		l := ThreatList{Name: threatLists[n].Label, What: threatLists[n].What, Enabled: on[n], Usable: f.usable(n), Entries: f.entries(n)}

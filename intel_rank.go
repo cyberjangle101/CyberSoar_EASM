@@ -8,9 +8,10 @@ import (
 
 // describeVulns words a known-vuln finding and grades it. A CVE list inferred from
 // banners is noisy, so the CVEs that matter are put first: those in CISA's Known
-// Exploited Vulnerabilities catalogue (exploited in the wild), then the highest
+// Exploited Vulnerabilities catalogue (exploited in the wild), then those with a Metasploit
+// module, then the highest
 // FIRST EPSS scores (likely to be exploited in the next 30 days). Any KEV CVE, an EPSS
-// of 50% or more, or ten or more CVEs makes the finding High.
+// of 50% or more, a module Metasploit rates Great or Excellent, or ten or more CVEs makes the finding High.
 func (s *Scanner) describeVulns(vulns []string, where string, epss map[string]float64) (sev, msg string) {
 	kev := map[string]KEVEntry{}
 	if s.cfg.Intel.KEV {
@@ -20,12 +21,26 @@ func (s *Scanner) describeVulns(vulns []string, where string, epss map[string]fl
 			}
 		}
 	}
+	mods, checks := map[string]ExploitModule{}, 0
+	if s.cfg.Intel.Exploits {
+		for _, v := range vulns {
+			if m, ok := s.feeds.Exploit(v); ok {
+				mods[v] = m
+			}
+			if s.feeds.PublicCheck(v) {
+				checks++
+			}
+		}
+	}
 	ordered := append([]string(nil), vulns...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		_, ki := kev[ordered[i]]
 		_, kj := kev[ordered[j]]
 		if ki != kj {
 			return ki
+		}
+		if a, b := mods[ordered[i]].Rank, mods[ordered[j]].Rank; a != b {
+			return a > b
 		}
 		if epss[ordered[i]] != epss[ordered[j]] {
 			return epss[ordered[i]] > epss[ordered[j]]
@@ -41,6 +56,17 @@ func (s *Scanner) describeVulns(vulns []string, where string, epss map[string]fl
 	sev = "medium"
 	if len(vulns) >= 10 || len(kev) > 0 || top >= 0.5 {
 		sev = "high"
+	}
+	var ready []string
+	for _, v := range ordered {
+		if m, ok := mods[v]; ok {
+			if m.reliable() {
+				sev = "high"
+			}
+			if len(ready) < 3 {
+				ready = append(ready, v+" ("+m.Path+")")
+			}
+		}
 	}
 	shown := ordered
 	if len(shown) > 12 {
@@ -63,6 +89,12 @@ func (s *Scanner) describeVulns(vulns []string, where string, epss map[string]fl
 			}
 		}
 		msg += fmt.Sprintf(". %d of them are in CISA's Known Exploited Vulnerabilities catalogue, so attackers use them in the wild: %s", len(kev), strings.Join(names, "; "))
+	}
+	if len(mods) > 0 {
+		msg += fmt.Sprintf(". %d of them can be exploited with a ready-made public tool (Metasploit): %s", len(mods), strings.Join(ready, "; "))
+	}
+	if checks > 0 {
+		msg += fmt.Sprintf(". Public scanners (Nuclei) test for %d of them, so expect to be probed", checks)
 	}
 	if topCVE != "" {
 		msg += fmt.Sprintf(". Highest EPSS: %s, a %.0f%% chance of exploitation in the next 30 days", topCVE, top*100)

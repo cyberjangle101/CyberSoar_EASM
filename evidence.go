@@ -113,7 +113,7 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 			l = append(l, EvidenceLink{"securityheaders.com", "https://securityheaders.com/?followRedirects=on&q=" + e, "the response headers as seen from the internet"})
 		case f.Kind == "no-security-txt":
 			l = append(l, EvidenceLink{"security.txt on the site", "https://" + d + "/.well-known/security.txt", "the file the finding says is missing"})
-		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "outdated-software", f.Kind == "vulnerable-js-library", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
+		case f.Kind == "default-page", f.Kind == "login-portal", f.Kind == "directory-listing", f.Kind == "debug-mode-enabled", f.Kind == "outdated-software", f.Kind == "vulnerable-js-library", f.Kind == "malicious-script", f.Kind == "exposed-ai-service", f.Kind == "second-order-script-takeover", f.Kind == "exposed-api-schema":
 			l = append(l, EvidenceLink{"The site", "https://" + d + "/", "open the page the finding is about"})
 		case f.Kind == "archived-exposure":
 			l = append(l, EvidenceLink{"Wayback Machine", "https://web.archive.org/web/*/" + url.PathEscape(d) + "/*", "every archived URL on this host"})
@@ -122,8 +122,17 @@ func evidenceLinks(f *Finding, ip string, cves []string) []EvidenceLink {
 		}
 	}
 	switch f.Kind {
+	case "route-invalid":
+		if _, p, ok := strings.Cut(strings.TrimPrefix(f.Key, "rpki:"), ":"); ok {
+			l = append(l, EvidenceLink{"RIPEstat", "https://stat.ripe.net/app/launchpad/" + url.PathEscape(p), "who announces the block, and what its owner allows"})
+		}
 	case "listed-malicious":
 		switch e := url.QueryEscape(ip); {
+		case strings.HasPrefix(f.Key, "threat:domain:"), strings.HasPrefix(f.Key, "threat:alias:"):
+			l = append(l, EvidenceLink{"HaGeZi block lists", "https://github.com/hagezi/dns-blocklists#readme", "what the list is, and how to report a wrong entry"},
+				EvidenceLink{"VirusTotal", "https://www.virustotal.com/gui/domain/" + url.PathEscape(f.Host), "what security products say about the name"})
+		case strings.HasPrefix(f.Key, "threat:asndrop:"):
+			l = append(l, EvidenceLink{"Spamhaus ASN-DROP", "https://www.spamhaus.org/blocklists/do-not-route-or-peer/", "what the list is, and how networks are removed"})
 		case ip != "" && strings.HasPrefix(f.Key, "threat:feodo:"):
 			l = append(l, EvidenceLink{"Feodo Tracker", "https://feodotracker.abuse.ch/browse/host/" + url.PathEscape(ip) + "/", "the control server's record: malware, dates and status"})
 		case ip != "" && strings.HasPrefix(f.Key, "threat:drop:"):

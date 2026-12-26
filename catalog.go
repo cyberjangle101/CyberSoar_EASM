@@ -67,7 +67,7 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"listed-malicious": {
 		Title:    "Your name or address is on a list of criminal infrastructure",
-		Source:   "Threat lists downloaded and matched on this machine: Feodo Tracker (botnet control servers), Spamhaus DROP (criminal networks) and OpenPhish (phishing pages)",
+		Source:   "Threat lists downloaded and matched on this machine: Feodo Tracker and C2IntelFeeds (control servers), Spamhaus DROP and ASN-DROP (criminal networks), HaGeZi Threat Intelligence Feeds (malware, phishing and scam domains) and OpenPhish (phishing pages)",
 		Risk:     "These lists hold confirmed abuse. Either a server of yours was broken into and is used to control malware or host phishing, or one of your names points at an address that criminals now use. Visitors may be attacked under your name, and other organisations block listed addresses.",
 		Solution: "Find out who runs the address. If it is your server, treat it as compromised: isolate it, keep its disk and logs, and rebuild it. If it is not, remove the DNS record that points there. For a phishing page, take it down and look for how it was put there. Then ask the list to remove the entry.",
 	},
@@ -188,9 +188,27 @@ var findingCatalog = map[string]FindingInfo{
 		Risk:     "The server tells browsers that any site may read its responses on behalf of the visitor, cookies included. A malicious page a signed-in user visits can then read their data from this service.",
 		Solution: "Compare the Origin header against an allow-list of your own sites instead of echoing it back, and only send Access-Control-Allow-Credentials: true for those origins.",
 	},
+	"malicious-script": {
+		Title:    "Page loads a script from a malicious domain",
+		Source:   "Active check: script addresses on the home page, compared with the domains of known script attacks and with HaGeZi Threat Intelligence Feeds",
+		Risk:     "A script runs with full rights on your page. Whoever controls that domain can read what visitors type, take over their sessions, send them to other sites or show them false content. In the polyfill.io attack, more than 100,000 sites did this to their visitors without knowing.",
+		Solution: "Remove the script now. If you still need what it did, host the file yourself or take it from the library's own source, and add an integrity attribute (Subresource Integrity) to scripts from other hosts. Then check what the script did while it was there, and limit script hosts with a Content-Security-Policy.",
+	},
+	"exposed-ai-service": {
+		Title:    "AI service is open to anyone",
+		Source:   "Active check: one read-only request typical of the product; nothing is sent to a model",
+		Risk:     "Model servers, notebooks and vector databases are often installed without a sign-in. Attackers look for them to use the models at your cost, to read the documents and prompts behind them, or, with notebooks and cluster dashboards, to run code on the server.",
+		Solution: "Take it off the internet: listen on 127.0.0.1 or a private network, and reach it through a VPN or a proxy that asks for a sign-in. Switch on the product's own authentication where it has one, update it, and check its logs for use you do not recognise.",
+	},
+	"route-invalid": {
+		Title:    "Your addresses are announced by a network that is not allowed to",
+		Source:   "Team Cymru (who announces the block) and RIPEstat (what its owner allows, RPKI)",
+		Risk:     "Either another network is hijacking the route, and can then read or answer traffic meant for you, or the block's owner changed provider and forgot to update the record. In both cases networks that check, which include most large ones, drop the route, so some visitors cannot reach you.",
+		Solution: "Ask whoever provides the addresses (your hosting provider, or your own network team) whether the announcing network is right. If it is, have the block's owner correct its ROA at the regional registry. If it is not, treat it as a hijack: ask your provider to contact the announcing network and its upstreams.",
+	},
 	"vulnerable-js-library": {
 		Title:    "Web page uses a JavaScript library with a known hole",
-		Source:   "Active check: script addresses on the home page and the banners in the site's own scripts",
+		Source:   "Active check: script addresses on the home page and the banners in the site's own scripts, compared with a built-in list and Retire.js",
 		Risk:     "Attackers look for pages with these versions. Where the page passes visitor input to the affected function, they can run their own script in a visitor's browser, steal the session or change what the page shows.",
 		Solution: "Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.",
 	},
@@ -244,7 +262,7 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"phishing-clone": {
 		Title:    "Look-alike site copies yours",
-		Source:   "A visit to the look-alike's home page and icon, compared with your own site (optional, off by default)",
+		Source:   "A visit to the look-alike's home page and icon, compared with your own site (optional)",
 		Risk:     "A domain that resembles yours serves your site icon, your page title, or a sign-in form under your name. That is the shape of a phishing site aimed at your staff or customers.",
 		Solution: "Collect evidence (screenshots, the crt.sh entry), report the site to the registrar, the hosting provider and services such as Google Safe Browsing, block it in your filters, and warn the people it targets.",
 	},
@@ -280,7 +298,7 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"snmp-default-creds": {
 		Title:    "Device accepts the default SNMP password",
-		Source:   "Active check (separate switch, off by default): one SNMP read of the device description with the community public, then private",
+		Source:   "Active check (separate switch): one SNMP read of the device description with the community public, then private",
 		Risk:     "SNMP with a default community lets anyone read the device's configuration, interfaces and routing, and with private often change them. Network devices exposed like this are a favourite first step for attackers.",
 		Solution: "Turn SNMP off on internet-facing interfaces, or use SNMPv3 with authentication and encryption, and change the communities on every device.",
 	},
@@ -543,7 +561,7 @@ var findingCatalog = map[string]FindingInfo{
 	},
 	"known-vuln": {
 		Title:  "Host associated with known vulnerabilities (CVEs)",
-		Source: "Exposure intelligence (CVE list from Shodan InternetDB / Shodan), ranked by CISA KEV and FIRST EPSS",
+		Source: "Exposure intelligence (CVE list from Shodan InternetDB / Shodan), ranked by CISA KEV, public exploits (Metasploit) and FIRST EPSS",
 		Risk: "The service banners on this address match software versions with published vulnerabilities. Matches are inferred from banners, " +
 			"so some may not apply (for example if fixes were back-ported), but each is worth verifying.",
 		Solution: "Check each CVE against the software actually running, apply vendor patches or upgrade, and re-scan. " +

@@ -132,7 +132,7 @@ var findingKinds = map[string]bool{"tls-expired": true, "tls-expiring": true, "t
 	"unauthenticated-datastore": true, "dns-open-resolver": true, "dns-zone-transfer": true, "snmp-default-creds": true, "ntlm-info-leak": true,
 	"tls-weak-cipher": true, "orphaned-load-balancer": true, "exposed-function-url": true, "waf-origin-bypass": true,
 	"lookalike-tls-issued": true, "phishing-clone": true, "dependency-confusion": true, "firebase-public": true, "secret-in-page": true, "outdated-software": true,
-	"vulnerable-js-library": true, "mail-server-tls": true}
+	"vulnerable-js-library": true, "mail-server-tls": true, "malicious-script": true, "exposed-ai-service": true, "route-invalid": true}
 
 func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
 
@@ -303,7 +303,28 @@ func initStore(db *sql.DB, path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: finding trust levels: %w", err)
 	}
-	return &Store{db: db, path: path}, nil
+	st := &Store{db: db, path: path}
+	if err := st.seedSettings(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("settings: %w", err)
+	}
+	return st, nil
+}
+
+// seedSettings saves the factory settings when there are none: a new installation gets today's
+// defaults, one that an earlier release set up (it has accounts or domains) keeps the earlier ones.
+func (s *Store) seedSettings() error {
+	if _, ok, err := s.getMeta("settings"); ok || err != nil {
+		return err
+	}
+	var used bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM targets)`).Scan(&used); err != nil {
+		return err
+	}
+	if used {
+		return s.SaveSettings(earlierDefaults())
+	}
+	return s.SaveSettings(DefaultSettings())
 }
 
 var migrateStmts = []string{
@@ -377,15 +398,16 @@ func (s *Store) setMeta(k, v string) error {
 	return err
 }
 
-// LoadSettings returns the saved settings, defaults filling any missing fields.
+// LoadSettings returns the saved settings. initStore saves them when the database is made, so a
+// field can only be missing from settings an earlier release saved: it gets that release's default.
 func (s *Store) LoadSettings() (Settings, error) {
-	st := DefaultSettings()
+	st := earlierDefaults()
 	v, ok, err := s.getMeta("settings")
 	if err != nil || !ok {
 		return st, err
 	}
 	if err := json.Unmarshal([]byte(v), &st); err != nil {
-		return DefaultSettings(), fmt.Errorf("stored settings are corrupt: %w", err)
+		return earlierDefaults(), fmt.Errorf("stored settings are corrupt: %w", err)
 	}
 	return st, nil
 }

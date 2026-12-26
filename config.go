@@ -193,6 +193,11 @@ type IntelCfg struct {
 	IPsum      bool // IPsum: addresses on several public blacklists
 	OpenPhish  bool // OpenPhish community feed (non-commercial terms)
 	Ransomware bool // RansomLook: ransomware leak-site posts
+	Domains    bool // HaGeZi Threat Intelligence Feeds: malware, phishing and scam domains
+	C2Intel    bool // C2IntelFeeds: Cobalt Strike control servers (non-commercial terms)
+	Exploits   bool // Metasploit and Nuclei: which CVEs have a ready-made public tool
+	RetireJS   bool // Retire.js: versions of JavaScript libraries with published holes
+	RPKI       bool // route origin validation by RIPEstat (receives network blocks)
 	HudsonRock bool // infostealer infections per domain (receives the domain name)
 
 	Shodan struct {
@@ -278,7 +283,7 @@ type SourcesCfg struct {
 	THC             Toggle // names in the ip.thc.org dataset
 	SubdomainCenter Toggle // names from api.subdomain.center
 	CommonCrawl     Toggle // hosts in the Common Crawl web index
-	RapidDNS        Toggle // names from the RapidDNS page (HTML; off by default)
+	RapidDNS        Toggle // names from the RapidDNS page (HTML)
 	ThreatMiner     Toggle // names from ThreatMiner passive DNS
 	UserAgent       string
 }

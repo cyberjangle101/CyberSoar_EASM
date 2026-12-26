@@ -26,6 +26,8 @@ import (
 //   - OpenPhish: phishing pages (non-commercial terms, so off by default);
 //   - RansomLook: what ransomware groups post on their leak sites.
 //
+// threat_more.go adds more lists.
+//
 // The first two and OpenPhish are curated lists of confirmed abuse, so a match is a
 // finding of its own (listed-malicious). IPsum only counts how many lists name an address,
 // and also catches harmless scanners, so it only supports the ip-flagged finding.
@@ -39,7 +41,7 @@ const (
 )
 
 // threatFeeds are the threat lists, in the order the Threat intelligence page shows them.
-var threatFeeds = []string{feedFeodo, feedDROP, feedIPsum, feedPhish, feedRansom, feedKEV, feedTor}
+var threatFeeds = []string{feedFeodo, feedC2Intel, feedDROP, feedDROP6, feedASNDROP, feedIPsum, feedDomains, feedPhish, feedRansom, feedKEV, feedMetasploit, feedNuclei, feedTor}
 
 // threatListMaxAge is how old a list of attacker addresses may get before it no longer
 // raises or closes findings: addresses change hands within days.
@@ -115,7 +117,9 @@ func parseIPsum(body []byte) ([]string, error) {
 
 // parseDROP reads the Spamhaus DROP list: one JSON object per line, the last of which says
 // how many records there are, so a file cut short is noticed.
-func parseDROP(body []byte) ([]DropNet, error) {
+func parseDROP(body []byte) ([]DropNet, error) { return parseDROPMin(body, 50) }
+
+func parseDROPMin(body []byte, least int) ([]DropNet, error) {
 	var out []DropNet
 	records, seen := -1, 0
 	for _, l := range strings.Split(string(body), "\n") {
@@ -145,7 +149,7 @@ func parseDROP(body []byte) ([]DropNet, error) {
 		}
 		out = append(out, DropNet{CIDR: p.Masked().String(), SBL: threatText(e.SBL, 20)})
 	}
-	if records < 0 || seen != records || len(out) < 50 {
+	if records < 0 || seen != records || len(out) < least {
 		return nil, fmt.Errorf("the DROP list looks incomplete: %d networks, %d announced", len(out), records)
 	}
 	return out, nil
@@ -300,16 +304,28 @@ func (f *Feeds) C2(ip string) (C2Entry, bool) {
 	return e, ok
 }
 
+// dropFeedFor is the DROP list that covers an address.
+func dropFeedFor(ip string) string {
+	if a, err := netip.ParseAddr(ip); err == nil && a.Unmap().Is6() {
+		return feedDROP6
+	}
+	return feedDROP
+}
+
 // Drop returns the Spamhaus DROP network an address belongs to.
 func (f *Feeds) Drop(ip string) (DropNet, bool) {
 	a, err := netip.ParseAddr(ip)
-	if err != nil || !f.threatFeedCurrent(feedDROP) {
+	if err != nil || !f.threatFeedCurrent(dropFeedFor(ip)) {
 		return DropNet{}, false
 	}
 	a = a.Unmap()
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, n := range f.drop {
+	list := f.drop
+	if a.Is6() {
+		list = f.drop6
+	}
+	for _, n := range list {
 		if n.net.Contains(a) {
 			return n, true
 		}
@@ -377,18 +393,61 @@ func (f *Feeds) installThreat(name string, data json.RawMessage) error {
 		for _, ip := range list {
 			f.ipsum[ip] = true
 		}
-	case feedDROP:
-		var list []DropNet
+	case feedDROP, feedDROP6:
+		var list, nets []DropNet
 		if err := json.Unmarshal(data, &list); err != nil {
 			return err
 		}
-		f.drop = nil
 		for _, n := range list {
 			if p, err := netip.ParsePrefix(n.CIDR); err == nil {
 				n.net = p.Masked()
-				f.drop = append(f.drop, n)
+				nets = append(nets, n)
 			}
 		}
+		if name == feedDROP6 {
+			f.drop6 = nets
+		} else {
+			f.drop = nets
+		}
+	case feedASNDROP:
+		var list []ASNDrop
+		if err := json.Unmarshal(data, &list); err != nil {
+			return err
+		}
+		f.asnDrop = make(map[int]ASNDrop, len(list))
+		for _, e := range list {
+			f.asnDrop[e.ASN] = e
+		}
+	case feedDomains:
+		var list []string
+		if err := json.Unmarshal(data, &list); err != nil {
+			return err
+		}
+		f.domains = list
+	case feedC2Intel:
+		m := map[string]string{}
+		if err := json.Unmarshal(data, &m); err != nil {
+			return err
+		}
+		f.c2intel = m
+	case feedMetasploit:
+		m := map[string]ExploitModule{}
+		if err := json.Unmarshal(data, &m); err != nil {
+			return err
+		}
+		f.metasploit = m
+	case feedNuclei:
+		var list []string
+		if err := json.Unmarshal(data, &list); err != nil {
+			return err
+		}
+		f.nuclei = list
+	case feedRetire:
+		var libs []RetireLib
+		if err := json.Unmarshal(data, &libs); err != nil {
+			return err
+		}
+		f.retire = compileJSRules(libs)
 	case feedFeodo:
 		var list []C2Entry
 		if err := json.Unmarshal(data, &list); err != nil {
@@ -525,12 +584,16 @@ type threatData struct {
 	phish   map[string]string
 	on      map[string]bool // lists switched on
 	current map[string]bool // lists switched on and recent enough to act on
+	asns    map[string]*ASNInfo
+	aliases map[string][]string // name -> the names its CNAME points at
+	names   []string            // the domain and its live names
 }
 
 // gatherThreats prepares the matching; it reads memory and the database, never the network.
-func (s *Scanner) gatherThreats(t *Target, hosts []string, results map[string]*HostResult, wildcard map[string]struct{}) *threatData {
+func (s *Scanner) gatherThreats(t *Target, hosts []string, results map[string]*HostResult, wildcard map[string]struct{}, asns map[string]*ASNInfo) *threatData {
 	in := s.cfg.Intel
-	d := &threatData{hostsBy: map[string][]string{}, on: map[string]bool{feedFeodo: in.Feodo, feedDROP: in.DROP, feedPhish: in.OpenPhish}, current: map[string]bool{}}
+	d := &threatData{hostsBy: map[string][]string{}, current: map[string]bool{}, asns: asns, aliases: map[string][]string{}, names: []string{t.Domain},
+		on: map[string]bool{feedFeodo: in.Feodo, feedDROP: in.DROP, feedDROP6: in.DROP, feedASNDROP: in.DROP, feedPhish: in.OpenPhish, feedDomains: in.Domains, feedC2Intel: in.C2Intel}}
 	for name, on := range d.on {
 		d.current[name] = on && s.feeds.threatFeedCurrent(name)
 	}
@@ -538,6 +601,10 @@ func (s *Scanner) gatherThreats(t *Target, hosts []string, results map[string]*H
 		hr := results[h]
 		if hr == nil {
 			continue
+		}
+		if !hr.NX && len(hr.Records) > 0 {
+			d.names = append(d.names, h)
+			d.aliases[h] = hr.cnames()
 		}
 		for _, rt := range []string{"A", "AAAA"} {
 			for _, ip := range hr.Records[rt] {
@@ -578,9 +645,38 @@ func (s *Scanner) applyThreats(t *Target, d *threatData, raise raiseFn) {
 				raise("threat:feodo:"+ip, "listed-malicious", "high", hs[0], fmt.Sprintf("%s is listed by Feodo Tracker as a command-and-control server of the %s%s.", where, what, last), "Feodo Tracker (abuse.ch)")
 			}
 		}
-		if d.current[feedDROP] {
+		if d.current[feedC2Intel] {
+			if what, ok := s.feeds.C2Intel(ip); ok {
+				raise("threat:c2intel:"+ip, "listed-malicious", "high", hs[0], fmt.Sprintf("%s is listed by C2IntelFeeds as a %s control server, seen in the last 30 days.", where, what), "C2IntelFeeds")
+			}
+		}
+		if a := d.asns[ip]; a != nil && d.current[feedASNDROP] {
+			if e, ok := s.feeds.ASNDropped(a.ASN); ok {
+				raise("threat:asndrop:"+ip, "listed-malicious", "high", hs[0], fmt.Sprintf("%s is announced by AS%d %s, a network operator on the Spamhaus ASN-DROP list: whole networks run for or by criminals.", where, a.ASN, e.Name), "The Spamhaus Project (ASN-DROP)")
+			}
+		}
+		if d.current[dropFeedFor(ip)] {
 			if n, ok := s.feeds.Drop(ip); ok {
 				raise("threat:drop:"+ip, "listed-malicious", "high", hs[0], fmt.Sprintf("%s is in %s, a network on the Spamhaus DROP list (%s): networks taken over or run by criminals.", where, n.CIDR, n.SBL), "The Spamhaus Project (DROP)")
+			}
+		}
+	}
+	if d.current[feedDomains] {
+		const list = "HaGeZi Threat Intelligence Feeds, a public list of domains used for malware, phishing and scams"
+		told := map[string]bool{}
+		for _, h := range d.names {
+			if e, ok := s.feeds.BadDomain(h); ok && !told[e] {
+				told[e] = true
+				host := h
+				if underDomain(e, t.Domain) {
+					host = e
+				}
+				raise("threat:domain:"+e, "listed-malicious", "medium", host, fmt.Sprintf("%s is on %s. Networks that use the list block it for their users.", e, list), "HaGeZi TIF")
+			}
+			for _, c := range d.aliases[h] {
+				if e, ok := s.feeds.BadDomain(c); ok && !underDomain(c, t.Domain) {
+					raise("threat:alias:"+h, "listed-malicious", "high", h, fmt.Sprintf("%s is an alias (CNAME) for %s, and %s is on %s.", h, c, e, list), "HaGeZi TIF")
+				}
 			}
 		}
 	}
@@ -614,7 +710,7 @@ func (d *threatData) reliableFor(kind, key string, dnsClean bool) bool {
 	if len(p) != 3 {
 		return false
 	}
-	name := map[string]string{"feodo": feedFeodo, "drop": feedDROP, "phish": feedPhish}[p[1]]
+	name := map[string]string{"feodo": feedFeodo, "drop": dropFeedFor(p[2]), "phish": feedPhish, "c2intel": feedC2Intel, "asndrop": feedASNDROP, "domain": feedDomains, "alias": feedDomains}[p[1]]
 	switch {
 	case !d.on[name]:
 		return true // the list was switched off: nothing would ever check this again
@@ -622,6 +718,10 @@ func (d *threatData) reliableFor(kind, key string, dnsClean bool) bool {
 		return false // the feed holds only the newest pages, so dropping off it does not mean the page is gone
 	case !d.current[name]:
 		return false
+	case name == feedDomains:
+		return dnsClean // every name and alias was read and compared with a current list
+	case name == feedASNDROP && len(d.hostsBy[p[2]]) > 0 && d.asns[p[2]] == nil:
+		return false // who announces the address could not be read this time
 	case len(d.hostsBy[p[2]]) > 0:
 		return true // still in use here, and no longer on a current list
 	}

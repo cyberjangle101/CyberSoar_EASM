@@ -27,7 +27,41 @@ func threatFixtures() map[string][]byte {
 		fmt.Fprintf(&phish, "https://bad%d.example.net/login\n", i)
 	}
 	phish.WriteString("https://blog.example.test/wp-content/verify.php?victim=jo@example.org\n")
-	return map[string][]byte{feedIPsum: []byte(ipsum.String()), feedDROP: []byte(drop.String()), feedPhish: []byte(phish.String()),
+	var domains, c2, nuclei strings.Builder
+	domains.WriteString("# Title: test list\n")
+	for i := 0; i < 1100; i++ {
+		fmt.Fprintf(&domains, "bad%d.example.net\nworse%d.example\n", i, i)
+	}
+	domains.WriteString("evil-cdn.example\ngithub.io\nold.example.test\n") // github.io is shared hosting: never a match
+	c2.WriteString("#ip,ioc\n")
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&c2, "198.18.200.%d,Possible Cobaltstrike C2 IP\n", i)
+	}
+	c2.WriteString("203.0.113.13,Possible Cobaltstrike C2 IP\n")
+	drop6, asn := `{"cidr":"2001:db8:bad::/48","sblid":"SBL666","rir":"ripencc"}`+"\n", `{"asn":64666,"rir":"ripencc","domain":"bad.example","cc":"XX","asname":"BADNET"}`+"\n"
+	for i := 0; i < 30; i++ {
+		drop6 += fmt.Sprintf(`{"cidr":"2001:db8:%x::/48","sblid":"SBL%d","rir":"ripencc"}`+"\n", 0x100+i, i)
+		asn += fmt.Sprintf(`{"asn":%d,"rir":"arin","domain":"x.example","cc":"XX","asname":"N%d"}`+"\n", 64700+i, i)
+	}
+	meta := `{"type":"metadata","timestamp":1766620800,"size":4000,"records":31,"copyright":"(c) 2026 The Spamhaus Project SLU"}` + "\n"
+	msf := `{"exploit_multi/http/apache_normalize_path_rce":{"fullname":"exploit/multi/http/apache_normalize_path_rce","type":"exploit","rank":600,"references":["CVE-2021-41773","URL-https://x.example"]},
+		"exploit_linux/local/x":{"fullname":"exploit/linux/local/x","type":"exploit","rank":600,"references":["CVE-2016-5195"]},
+		"auxiliary_scanner/x":{"fullname":"auxiliary/scanner/x","type":"auxiliary","rank":300,"references":["CVE-2014-0160"]}`
+	for i := 0; i < 120; i++ {
+		msf += fmt.Sprintf(`,"exploit_x%d":{"fullname":"exploit/x%d","type":"exploit","rank":300,"references":["CVE-2010-%d"]}`, i, i, 1000+i)
+		fmt.Fprintf(&nuclei, `{"ID":"CVE-2011-%d","Info":{"Name":"x"},"file_path":"x.yaml"}`+"\n", 1000+i)
+	}
+	nuclei.WriteString(`{"ID":"CVE-2021-41773","Info":{"Name":"x"},"file_path":"x.yaml"}` + "\n")
+	retire := `{"retire-example":{"vulnerabilities":[{"below":"9"}],"extractors":{"filename":["x-(§§version§§)\\\\.js"]}},
+		"vue":{"vulnerabilities":[{"atOrAbove":"2.0.0-alpha.1","below":"3.0.0","severity":"low","identifiers":{"CVE":["CVE-2024-9506"],"summary":"ReDoS"}},{"below":"2.5.17","severity":"high","identifiers":{"summary":"XSS.","githubID":"GHSA-x"}}],
+			"extractors":{"filecontent":["/\\*!\\n \\* Vue.js v(§§version§§)","(a)\\1(§§version§§)"],"func":["Vue.version"]}},
+		"jquery":{"vulnerabilities":[{"below":"3.5.0","severity":"medium","identifiers":{"CVE":["CVE-2020-11022"],"summary":"XSS"}}],"extractors":{"filename":["jquery-(§§version§§)(\\.min)?\\.js"]}},
+		"old":{"vulnerabilities":[{"below":"3.999.999","severity":"low","identifiers":{"summary":"unmaintained"}}],"extractors":{"filename":["old-(§§version§§)\\.js"]}}`
+	for i := 0; i < 25; i++ {
+		retire += fmt.Sprintf(`,"lib%d":{"vulnerabilities":[{"below":"1.0","severity":"low","identifiers":{"summary":"x"}}],"extractors":{"filename":["lib%d-(§§version§§)\\.js"]}}`, i, i)
+	}
+	return map[string][]byte{feedDomains: []byte(domains.String()), feedC2Intel: []byte(c2.String()), feedDROP6: []byte(drop6 + meta), feedASNDROP: []byte(asn + meta),
+		feedMetasploit: []byte(msf + "}"), feedNuclei: []byte(nuclei.String()), feedRetire: []byte(retire + "}"), feedIPsum: []byte(ipsum.String()), feedDROP: []byte(drop.String()), feedPhish: []byte(phish.String()),
 		feedFeodo: []byte(`[{"ip_address":"203.0.113.11","port":443,"status":"online","hostname":null,"as_number":64500,"as_name":"X","country":"GB","first_seen":"2026-11-01 10:00:00","last_online":"2026-12-24","malware":"Emotet"}]`),
 		feedRansom: ransomFixture(
 			ransomPost{"www.Example.test", "akira", "All their files"},

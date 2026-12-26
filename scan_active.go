@@ -76,6 +76,9 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 	if pr == nil {
 		pr = NewProber(cfg)
 	}
+	if s.cfg.Intel.RetireJS {
+		pr.retire = s.feeds.JSRules()
+	}
 	var jobs []probeJob
 	var buckets []struct{ host, provider, name string }
 	skippedForeign := 0
@@ -383,6 +386,16 @@ func (s *Scanner) applyActive(tx *Tx, root string, d *activeData, now string, em
 		}
 		for _, j := range wr.OldJS {
 			raise(k("vulnerable-js-library", j.Slug), "vulnerable-js-library", j.Severity, wr.Host, fmt.Sprintf("%s uses %s.", wr.URL(), j.Detail), "")
+		}
+		for _, a := range wr.AI {
+			raise(k("exposed-ai-service", a.Path), "exposed-ai-service", a.Severity, wr.Host, fmt.Sprintf("%s%s: %s.", strings.TrimSuffix(wr.URL(), "/"), a.Path, a.Why), "")
+		}
+		bad := map[string]bool{}
+		for _, sh := range wr.Scripts {
+			if why := s.badScriptHost(sh); why != "" && !bad[registrable(sh)] {
+				bad[registrable(sh)] = true
+				raise(k("malicious-script", registrable(sh)), "malicious-script", "high", wr.Host, fmt.Sprintf("%s loads a script from %s. %s.", wr.URL(), sh, why), "")
+			}
 		}
 		for _, h := range wr.Hits {
 			raise(k("exposed-path", h.Path), "exposed-path", h.Severity, wr.Host, fmt.Sprintf("%s%s: %s.", strings.TrimSuffix(wr.URL(), "/"), h.Path, h.Why), "")

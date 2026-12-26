@@ -77,6 +77,7 @@ const (
 func aiReady(t *testing.T, e *webEnv, srvURL string) {
 	t.Helper()
 	st := DefaultSettings()
+	st.Require2FA = false
 	st.AIMode, st.AIBaseURL, st.AIModel = "server", srvURL, "test-model"
 	if err := st.Normalize(); err != nil {
 		t.Fatal(err)

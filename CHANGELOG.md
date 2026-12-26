@@ -4,6 +4,21 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 ## 1.9
 
+**v1.9.26 (secure defaults, more threat lists and rules):**
+
+* **New installations start secure.** Two-factor sign-in is required, AI assistant access (MCP) is off, and every check that needs no key is on, including active checks of your own hosts, look-alike domains (and a visit to their home page), stolen logins and archived files. **Existing installations keep their settings**; *Settings* shows one button that switches those checks on.
+* **Two-factor could be put off.** Where it is required, the session made by first-time setup, and any session that lived through a restart, could be used without setting it up. Both now ask for it first.
+* **Still off, on purpose:** checks of addresses outside your expected networks, screenshots, and lists that are for non-commercial use only (OpenPhish and C2IntelFeeds).
+* **Malicious domains.** More than 100,000 domains used for malware, phishing and scams (HaGeZi Threat Intelligence Feeds) are compared with your names, the targets of your aliases and the scripts your pages load.
+* **Scripts from malicious domains** (EASM-WEB-016). A page that loads a script from polyfill.io, the other hosts of that attack or a listed domain is reported as High.
+* **Criminal network operators and IPv6.** Spamhaus ASN-DROP and the IPv6 DROP list join the IPv4 list.
+* **Public exploits.** Vulnerabilities on your addresses that Metasploit can exploit over the network come first, and a reliable exploit makes the finding High. The finding also says how many of them public Nuclei scans test for.
+* **About 70 more JavaScript libraries** are checked for known holes, with weekly rules from Retire.js.
+* **Route hijacks** (EASM-DNS-014). Reported when a network announces your addresses although their owner does not allow it (RPKI).
+* **Open AI services** (EASM-EXP-011). Ollama, OpenAI-compatible model servers, Jupyter, Ray, ComfyUI, MLflow, Qdrant, Weaviate and Chroma without a sign-in are reported. One read-only request each; nothing is sent to a model.
+* **24 more kinds of leaked key** in pages and scripts, such as GitLab, npm, PyPI, Hugging Face, DigitalOcean and Azure Storage, and **9 more exposed files**, such as AI assistant settings with keys and Google service account keys.
+* **Cobalt Strike servers** (C2IntelFeeds) can be switched on for non-commercial use.
+
 **v1.9.25 (threat intelligence, confirm before scanning, findings with an owner and a due date, a fuller API):**
 
 * **Adding a domain asks for confirmation.** Each time you add a domain, a box asks *Do you confirm that you have authorisation to carry out this scan?* Nothing is added until you do, and the audit log records it. The same goes for a suggested domain.

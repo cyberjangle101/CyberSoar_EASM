@@ -99,6 +99,9 @@ func TestLab(t *testing.T) {
 	// botnet server, and the ransomware list has a claim about "Initech Corp.".
 	fs := newFeedServer(t)
 	fs.body[feedFeodo] = []byte(`[{"ip_address":"203.0.113.51","port":443,"status":"online","last_online":"2026-12-24","malware":"Emotet"}]`)
+	d.add(t, "go.initech.test. 60 IN CNAME track.evil-cdn.example.") // evil-cdn.example is on the malicious-domain list
+	d.add(t, "track.evil-cdn.example. 60 IN A 203.0.113.50")
+	h.src.addCert("go.initech.test")
 	h.eng.feeds.urls = fs.urls()
 
 	// "Confirm via active scan" reaches the lab's made-up internet hosts through local
@@ -124,6 +127,18 @@ func TestLab(t *testing.T) {
 	old := l.ca.leaf(t, -time.Hour, 90*24*time.Hour, "mail.acme-corp.test")
 	l.smtpLab("203.0.113.11", []string{"STARTTLS"}, &old, tls.VersionTLS10)
 	l.setProber()
+	l.serve("203.0.113.50", 80, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path { // www.initech.test loads polyfill.io and an old library, and runs an open Ollama
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = fmt.Fprint(w, `<title>Initech</title><script src="https://cdn.polyfill.io/v3/polyfill.min.js"></script><script src="https://cdn.fine.example/npm/vue@2.6.10/vue.js"></script>`)
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, `{"models":[{"name":"llama","digest":"abc"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}), nil, 0)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:18100")
 	if err != nil {

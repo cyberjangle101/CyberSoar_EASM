@@ -21,7 +21,7 @@ import (
 //   - urlscan.io: names seen in public scans submitted by anyone, which catches hosts
 //     that never had a public certificate.
 //   - Wayback Machine: names in archived URLs, which surfaces forgotten hosts. Slow for
-//     large domains, so it is off unless switched on.
+//     large domains.
 //   - ip.thc.org: a large dataset of names from passive DNS, certificates and scans.
 
 // certSpotterPages caps CertSpotter paging: the unauthenticated limit is 100 requests an hour.
@@ -296,7 +296,7 @@ func parseThreatMiner(r io.Reader) ([]string, error) {
 
 // RapidDNS: a free page with a table of names. It is HTML, so the parser accepts
 // only table cells that look exactly like a host name; the merge then keeps the
-// ones inside the monitored domain. Off by default because the page can change.
+// ones inside the monitored domain. The page can change, so a failure is never an error.
 var rapidDNSCellRe = regexp.MustCompile(`(?i)<td>((?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]{1,62})</td>`)
 
 func (d *Discoverer) fetchRapidDNS(ctx context.Context, root string) ([]string, error) {

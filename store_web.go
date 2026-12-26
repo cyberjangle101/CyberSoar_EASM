@@ -153,7 +153,7 @@ func (s *Store) GetWeb(host string, port int) (*WebService, error) {
 
 // webPortsFor lists extra web-looking ports other sources reported open on an address.
 func (s *Store) webPortsFor(ip string) []int {
-	rows, err := s.db.Query(`SELECT DISTINCT port FROM services WHERE ip=? AND transport='tcp' AND port IN (3000,5000,8000,8008,8080,8081,8181,8443,8888,9443)`, ip)
+	rows, err := s.db.Query(`SELECT DISTINCT port FROM services WHERE ip=? AND transport='tcp' AND port IN (1234,3000,5000,6333,8000,8008,8080,8081,8181,8188,8265,8443,8888,9443,11434)`, ip)
 	if err != nil {
 		return nil
 	}

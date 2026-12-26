@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Threat-intelligence additions (all off by default): certificates issued for look-alike
+// Threat-intelligence additions (each with its own switch): certificates issued for look-alike
 // domains (EASM-BRAND-005), look-alike sites that copy yours (EASM-BRAND-004), internal package
 // names anyone could publish (EASM-BRAND-006), and your addresses on spam blocklists
 // (EASM-MAIL-018).

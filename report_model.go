@@ -152,20 +152,20 @@ func findingCategory(kind string) string {
 		return "Take-over & cloud storage"
 	case kind == "dns-wildcard", kind == "shadow-it-ct-subdomain", kind == "dns-zone-transfer", kind == "dns-open-resolver", kind == "ntlm-info-leak":
 		return "Ownership & network"
-	case kind == "unauthenticated-datastore", kind == "snmp-default-creds", kind == "waf-origin-bypass":
+	case kind == "unauthenticated-datastore", kind == "snmp-default-creds", kind == "waf-origin-bypass", kind == "exposed-ai-service":
 		return "Exposed services & software"
 	case kind == "orphaned-load-balancer", kind == "exposed-function-url":
 		return "Take-over & cloud storage"
 	case kind == "exposed-service", kind == "known-vuln", kind == "eol-software", kind == "ip-flagged":
 		return "Exposed services & software"
-	case kind == "asn-unexpected", kind == "private-ip":
+	case kind == "asn-unexpected", kind == "private-ip", kind == "route-invalid":
 		return "Ownership & network"
 	case kind == "lookalike-domain", kind == "leaked-credentials", kind == "repo-exposure", kind == "secret-in-page", kind == "lookalike-tls-issued", kind == "phishing-clone", kind == "dependency-confusion":
 		return "Brand & data leakage"
 	case kind == "listed-malicious", kind == "ransomware-claim", kind == "infostealer-exposure":
 		return "Threat intelligence"
 	case kind == "default-page", kind == "exposed-path", kind == "archived-exposure", kind == "no-https-redirect", kind == "directory-listing", kind == "exposed-api-schema",
-		kind == "cors-credential-leak", kind == "debug-mode-enabled", kind == "outdated-software", kind == "vulnerable-js-library", kind == "second-order-script-takeover", kind == "insecure-auth-cookie", kind == "missing-security-headers":
+		kind == "cors-credential-leak", kind == "debug-mode-enabled", kind == "outdated-software", kind == "vulnerable-js-library", kind == "malicious-script", kind == "second-order-script-takeover", kind == "insecure-auth-cookie", kind == "missing-security-headers":
 		return "Web applications"
 	}
 	return "Other"
