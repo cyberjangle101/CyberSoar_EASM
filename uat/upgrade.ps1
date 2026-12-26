@@ -21,9 +21,10 @@ $code = Get-SetupCode $data
 $r = Invoke-Page $a $B '/setup'
 $null = Invoke-Page $a $B '/setup' @{ csrf = (Get-Csrf $r.b); code = $code; username = 'upadmin'; password = $adminPw; confirm = $adminPw }
 $a = Connect-Agent $B 'upadmin' $adminPw
-$d = Invoke-Page $a $B '/'; $null = Invoke-Page $a $B '/targets' @{ csrf = (Get-Csrf $d.b); domain = 'upgrade.example.test'; asns = 'AS64500'; keywords = 'EXAMPLE' }
+$d = Invoke-Page $a $B '/'; $null = Invoke-Page $a $B '/targets' @{ csrf = (Get-Csrf $d.b); authorised = '1'; domain = 'upgrade.example.test'; asns = 'AS64500'; keywords = 'EXAMPLE' }
 $u = Invoke-Page $a $B '/users'; $null = Invoke-Page $a $B '/users' @{ csrf = (Get-Csrf $u.b); username = 'upanalyst'; password = $anPw; role = 'analyst' }
-$st = Invoke-Page $a $B '/settings'
+$st = Invoke-Page $a $B '/settings'; $tickedBefore = Get-Ticked $st.b
+$oldNames = @([regex]::Matches($st.b, '<input[^>]*name="([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
 $null = Invoke-WebRequest -UseBasicParsing -WebSession $a "$B/settings/backup/download" -Method Post -Body @{ csrf = (Get-Csrf $st.b); include_key = 'on' } -OutFile $backup
 Check 'UP-1.1' "previous release ($oldVer) set up an admin, an analyst and a domain" ((Invoke-Page $a $B '/targets').b -match 'upgrade\.example\.test')
 Check 'UP-1.2' 'previous release downloaded a backup' ((Test-Path $backup) -and (Get-Item $backup).Length -gt 1000)
@@ -41,6 +42,12 @@ Check 'UP-2.3' 'monitored domain survived the upgrade' ((Invoke-Page $a $B '/tar
 $auditAfter = ([regex]::Matches((Invoke-Page $a $B '/audit').b, '<tr')).Count
 Check 'UP-2.4' 'audit trail kept every earlier entry' ($auditAfter -ge $auditBefore) "before=$auditBefore after=$auditAfter"
 Check 'UP-2.5' 'Settings, Findings and System health pages load' (((Invoke-Page $a $B '/settings').c -eq 200) -and ((Invoke-Page $a $B '/findings').c -eq 200) -and ((Invoke-Page $a $B '/health').c -eq 200))
+$st = Invoke-Page $a $B '/settings'; $now = Get-Ticked $st.b
+$changed = @([regex]::Matches($st.b, '<input[^>]*type="checkbox"[^>]*name="([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $oldNames -contains $_ -and (($tickedBefore -contains $_) -ne ($now -contains $_)) })
+Check 'UP-2.7' 'the upgrade switched no existing setting on or off' (($tickedBefore.Count -gt 5) -and ($changed.Count -eq 0)) ($changed -join ',')
+if ($st.b -match 'action="/settings/recommended"') { $null = Invoke-Page $a $B '/settings/recommended' @{ csrf = (Get-Csrf $st.b) } }
+$now = Get-Ticked (Invoke-Page $a $B '/settings').b
+Check 'UP-2.8' 'one button switches on every check that needs no key' (@('active_checks', 'lookalike_enabled', 'wayback_enabled', 'hudsonrock_enabled', 'archive_exposure_enabled' | Where-Object { $now -notcontains $_ }).Count -eq 0) ($now -join ',')
 Stop-Agent $p
 Check 'UP-2.6' 'no panic or database lock logged by the new build' (-not (Select-String -Path "$data\agent.log" -Pattern 'panic|database is locked' -Quiet))
 

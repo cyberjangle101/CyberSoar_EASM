@@ -5,8 +5,9 @@ Every connection CyberSoar EASM accepts or opens, so you can write firewall and 
 In short:
 
 * **Inbound:** one TCP port for the web interface, the REST API and `/mcp`. Nothing else listens.
-* **Outbound, always:** DNS to the configured resolvers (UDP and TCP 53), and HTTPS (TCP 443) to the intelligence sources that are on by default.
-* **Outbound, only when you switch it on:** active checks of your own hosts (TCP and UDP to their ports), API-key services, email, alert channels, Active Directory and updates.
+* **Outbound, always:** DNS to the configured resolvers (UDP and TCP 53), and HTTPS (TCP 443) to the intelligence sources that are switched on.
+* **Outbound, on in a new installation:** active checks of your own hosts (TCP and UDP to their ports) and visits to look-alike domains (TCP 443 and 80). Installations made before v1.9.26 keep the settings they had, so there they are off until someone switches them on.
+* **Outbound, only when you switch it on:** API-key services, email, alert channels, Active Directory and updates.
 
 If you run on Kubernetes, see also [KUBERNETES.md](KUBERNETES.md#outbound-traffic-and-your-public-ip) for the NetworkPolicy and the egress IP.
 
@@ -56,8 +57,9 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | Host | What for | Default | Controlled by |
 |---|---|---|---|
 | `stat.ripe.net` | ASN fallback when Team Cymru fails | On | `asn_bgpview_fallback` (and `asn_enabled`) |
+| `stat.ripe.net` | Whether the network that announces each block of your addresses is allowed to (RPKI); the block and the network number are sent, once a day per block | On | `rpki_enabled` (and `asn_enabled`) |
 | `internetdb.shodan.io` | Open ports, CVEs and tags per IP | On | `internetdb_enabled` |
-| `crt.sh` | Brand watch: certificates issued in the last 30 days to names containing a brand word (`?q=%word%`), one query per word per scan | On when the look-alike check is on | `lookalike_brand_ct` (and `lookalike_enabled`, off by default) |
+| `crt.sh` | Brand watch: certificates issued in the last 30 days to names containing a brand word (`?q=%word%`), one query per word per scan | On when the look-alike check is on | `lookalike_brand_ct` (and `lookalike_enabled`) |
 | The newly registered domains feed address you enter | A daily list of new domains, matched locally against your brand words; downloaded about once a day | Off | `nrd_feed_url` (and `lookalike_enabled`) |
 | `rdap.org`, then the registry's own RDAP server it redirects to (for example `rdap.verisign.com` for `.com`) | Registrar and expiry date; whether a domain is registered | On | `rdap_enabled` |
 | `isc.sans.edu` | SANS Internet Storm Center reports per IP | On | `isc_enabled` |
@@ -67,8 +69,8 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `www.virustotal.com` | Subdomains | Off; needs a key | `virustotal_enabled` + key |
 | `api.github.com` | Code search for your domain | Off; needs a token | `github_enabled` + token (Threat intelligence) |
 | `haveibeenpwned.com` | Breached accounts at your domain | Off; needs a paid key | `hibp_enabled` + key (Threat intelligence) |
-| `cavalier.hudsonrock.com` | Whether logins for your domain were stolen by malware (the domain name is sent) | Off | `hudsonrock_enabled` (Threat intelligence) |
-| `registry.npmjs.org`, `pypi.org` | Dependency confusion: does each package name exist | Off; also needs active checks | `dependency_confusion` (Threat intelligence) |
+| `cavalier.hudsonrock.com` | Whether logins for your domain were stolen by malware (the domain name is sent) | On | `hudsonrock_enabled` (Threat intelligence) |
+| `registry.npmjs.org`, `pypi.org` | Dependency confusion: does each package name exist | On; also needs active checks | `dependency_confusion` (Threat intelligence) |
 
 **Downloaded feeds.** Nothing about your domains is sent; each file is fetched at most once per refresh period, at the start of a scan.
 
@@ -78,33 +80,37 @@ These are web APIs and downloads. All are HTTPS on port 443 and all can go throu
 | `check.torproject.org` | Tor exit nodes | Every 6 hours | `tor_exit_enabled` |
 | `raw.githubusercontent.com` | can-i-take-over-xyz takeover fingerprints | Weekly | `takeover_feed_enabled` |
 | `feodotracker.abuse.ch` | Feodo Tracker: botnet control servers | Every 6 hours | `feodo_enabled` |
-| `www.spamhaus.org` | Spamhaus DROP: criminal networks | Daily | `drop_enabled` |
+| `www.spamhaus.org` | Spamhaus DROP (IPv4 and IPv6) and ASN-DROP: criminal networks and network operators | Daily | `drop_enabled` |
+| `raw.githubusercontent.com` | HaGeZi Threat Intelligence Feeds: malware, phishing and scam domains | Daily | `bad_domains_enabled` |
+| `raw.githubusercontent.com` | Metasploit module list and Nuclei CVE list: vulnerabilities with a public tool (about 12 MB) | Weekly | `exploits_enabled` |
+| `raw.githubusercontent.com` | Retire.js: JavaScript libraries with published holes | Weekly, with active checks on | `retirejs_enabled` |
+| `raw.githubusercontent.com` | C2IntelFeeds: Cobalt Strike control servers | Daily | `c2intel_enabled` (off by default) |
 | `raw.githubusercontent.com` | IPsum: addresses on several blacklists | Daily | `ipsum_enabled` |
 | `www.ransomlook.io` | RansomLook: ransomware leak-site posts of the last 90 days; also between scans while suppliers are on the watch list (their names are never sent) | Every 12 hours | `ransomware_enabled` |
 | `raw.githubusercontent.com` | OpenPhish community feed: phishing pages | Every 12 hours | `openphish_enabled` (off by default) |
 | `ip-ranges.amazonaws.com`, `www.gstatic.com` | AWS and Google Cloud IP ranges | Daily | `cloud_ranges_enabled` |
 | `api.cloudflare.com`, `api.fastly.com`, `docs.oracle.com`, `api.github.com` | Cloudflare, Fastly, Oracle Cloud and GitHub IP ranges | Weekly | `cloud_ranges_enabled` |
 
-All of these are on by default, except OpenPhish.
+All of these are on by default, except OpenPhish and C2IntelFeeds, whose lists are for non-commercial use.
 
 **Links people click.** Finding and asset pages show evidence links to `www.shodan.io`, `search.censys.io`, `www.virustotal.com`, `nvd.nist.gov`, `crt.sh`, `www.ssllabs.com`, `rdap.org`, `urlscan.io`, `dns.google`, `mxtoolbox.com`, `securityheaders.com`, `github.com`, `haveibeenpwned.com`, `www.npmjs.com`, `pypi.org`, `www.abuseipdb.com`, `www.cisa.gov`, `feodotracker.abuse.ch`, `check.spamhaus.org`, `www.ransomlook.io` and `www.hudsonrock.com`. The agent never fetches these itself; the browser of whoever clicks does.
 
 ## Active checks of your hosts
 
-Off by default (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443, port 53 of your own nameservers and port 25 of your own mail servers, it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
+On in a new installation (**Settings → Active checks → Run active checks during scans**, `active_checks`). When on, the agent connects straight to the addresses your DNS names resolve to. It does **not** port-scan: apart from 80 and 443, port 53 of your own nameservers and port 25 of your own mail servers, it only connects to ports that exposure data (InternetDB, Shodan, Censys) already reports open.
 
 | Destination | Protocol and port | What for | Controlled by |
 |---|---|---|---|
 | Your hosts' addresses | TCP 80 (HTTP), TCP 443 (HTTPS) | Home page, TLS certificate, security headers, a few well-known files, `security.txt`, the certificate shown without SNI | `active_checks`; files: `active_paths` |
-| Your hosts' addresses | TCP 3000, 5000, 8000, 8008, 8080, 8081, 8181, 8443, 8888, 9443, where exposure data reports them open | The same web checks on other web ports (HTTPS on 8443 and 9443, HTTP on the rest) | `active_checks` |
+| Your hosts' addresses | TCP 1234, 3000, 5000, 6333, 8000, 8008, 8080, 8081, 8181, 8188, 8265, 8443, 8888, 9443, 11434, where exposure data reports them open | The same web checks on other web ports (HTTPS on 8443 and 9443, HTTP on the rest) | `active_checks` |
 | Your hosts' addresses | TCP 21, 2375, 5000, 5601, 5984, 6379, 6443, 8123, 8500, 8983, 9090, 9200, 10250, 10255, 11211, 27017, where exposure data reports them open | Whether FTP, Docker, Docker registry, Kibana, CouchDB, Redis, Kubernetes, ClickHouse, Consul, Solr, Prometheus, Elasticsearch, kubelet, Memcached or MongoDB answer without a password | `active_services` |
 | Your hosts' addresses | UDP 53, where exposure data reports 53 open | Open resolver test (one recursive question for `example.com`) | `active_services` |
 | Your domain's own nameservers (those on your networks) | TCP 53 | Zone transfer (AXFR) test | `active_services` |
 | Your domain's own mail servers (MX hosts on your networks) | TCP 25 | Whether they offer encryption (STARTTLS), and their certificate. No message is offered | `active_services` |
-| Your web services found above | Their own TCP ports | Weak TLS ciphers, NTLM details, CDN origin bypass | `active_services` (origin bypass also needs `cloud_ranges_enabled`) |
-| Your hosts' addresses | UDP 161 | SNMP with the default communities `public` and `private` | `active_snmp` (off by default, even with active checks on) |
+| Your web services found above | Their own TCP ports | AI services without a sign-in (one GET each), weak TLS ciphers, NTLM details, CDN origin bypass | `active_services` (origin bypass also needs `cloud_ranges_enabled`) |
+| Your hosts' addresses | UDP 161 | SNMP with the default communities `public` and `private` | `active_snmp` (its own switch; addresses in CDN ranges are skipped) |
 | `*.s3.amazonaws.com`, `storage.googleapis.com`, `*.digitaloceanspaces.com`, `*.aliyuncs.com`, `*.blob.core.windows.net`, `firebasestorage.googleapis.com`, `*.firebaseio.com` | HTTPS, TCP 443 | Whether storage your DNS names or pages point to is public or missing | `active_buckets` |
-| Look-alike domains someone else registered | TCP 443, then 80 | Home page and icon, compared with yours | `lookalike_probe` (also needs `lookalike_enabled`; both off by default) |
+| Look-alike domains someone else registered | TCP 443, then 80 | Home page and icon, compared with yours | `lookalike_probe` (also needs `lookalike_enabled`) |
 
 * Only public, routable addresses are probed; the agent refuses private, loopback, link-local and metadata addresses itself. When a domain has expected ASNs or organisation keywords, only addresses inside them are probed, unless **Also probe addresses outside my expected networks** (`active_foreign`) is on.
 * The checks only read (GET requests, TLS handshakes and read-only protocol questions), but the targets' intrusion detection will still see them. **Give the agent a dedicated egress IP** and tell the owners of the targets about it, as [KUBERNETES.md](KUBERNETES.md#outbound-traffic-and-your-public-ip) describes; the same applies to a Windows or Linux server.

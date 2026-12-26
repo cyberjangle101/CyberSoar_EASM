@@ -75,9 +75,50 @@ function Connect-Agent {
     $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     $lg = Invoke-Page $s $Base '/login'
     $r = Invoke-Page $s $Base '/login' @{ csrf = (Get-Csrf $lg.b); username = $User; password = $Password }
-    if ($r.c -ne 303) { throw "sign-in as $User failed: $($r.c)" }
+    if ($r.c -ne 303 -and $r.b -notmatch 'action="/login/2fa"') { throw "sign-in as $User failed: $($r.c)" }
+    if ($script:TotpKeys[$User]) { # the password is only the first half: this page asks for the code
+        $r = Invoke-Page $s $Base '/login/2fa' @{ csrf = (Get-Csrf $r.b); ticket = [regex]::Match($r.b, 'name="ticket" value="([^"]+)"').Groups[1].Value; code = (Get-NextCode $User) }
+        if ($r.c -ne 303) { throw "two-factor sign-in as $User failed: $($r.c)" }
+    }
+    elseif ((Invoke-Page $s $Base '/').l -eq '/account/2fa') { Register-TwoFactor $s $Base $User $Password }
     return $s
 }
+
+# New installs from v1.9.26 on require two-factor sign-in: the scripts play the authenticator app.
+$script:TotpKeys = @{}; $script:TotpUsed = @{}
+function Get-NextCode([string]$User) { # each code works once, and one step ahead is accepted
+    $next = [long]$script:TotpUsed[$User] + 1
+    while ($true) {
+        $now = [long][Math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30)
+        if ($next -lt $now) { $next = $now }
+        if ($next -le $now + 1) { break }
+        Start-Sleep 1
+    }
+    $script:TotpUsed[$User] = $next
+    $bits = -join ($script:TotpKeys[$User].ToCharArray() | ForEach-Object { [Convert]::ToString('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.IndexOf($_), 2).PadLeft(5, '0') })
+    $key = [byte[]]@(for ($i = 0; $i + 8 -le $bits.Length; $i += 8) { [Convert]::ToByte($bits.Substring($i, 8), 2) })
+    $msg = [BitConverter]::GetBytes($next); [Array]::Reverse($msg)
+    $h = (New-Object Security.Cryptography.HMACSHA1 (, $key)).ComputeHash($msg)
+    $o = $h[19] -band 15
+    $n = (([long]($h[$o] -band 127)) * 16777216 + [long]$h[$o + 1] * 65536 + [long]$h[$o + 2] * 256 + $h[$o + 3]) % 1000000
+    $n.ToString('000000')
+}
+function Register-TwoFactor {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'Password', Justification = 'Random per-run UAT account, posted to the form as text')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingUsernameAndPasswordParams', '', Justification = 'Random per-run UAT account, posted to the form as text')]
+    param($Session, [string]$Base, [string]$User, [string]$Password)
+    $pg = Invoke-Page $Session $Base '/account/2fa'
+    if ($pg.b -match 'action="/account/2fa/begin"') {
+        $r = Invoke-Page $Session $Base '/account/2fa/begin' @{ csrf = (Get-Csrf $pg.b); current = $Password }
+        $pg = if ($r.c -eq 303) { Invoke-Page $Session $Base '/account/2fa' } else { $r }
+    }
+    $key = [regex]::Match($pg.b, 'Key: <strong class="mono">([A-Z2-7 ]+)</strong>').Groups[1].Value -replace ' ', ''
+    if (-not $key) { throw "no two-factor key shown to $User" }
+    $script:TotpKeys[$User] = $key
+    $null = Invoke-Page $Session $Base '/account/2fa/enable' @{ csrf = (Get-Csrf $pg.b); current = $Password; code = (Get-NextCode $User) }
+}
+# The names of the ticked boxes on the Settings page.
+function Get-Ticked([string]$Html) { @([regex]::Matches($Html, '<input[^>]*type="checkbox"[^>]*name="([^"]+)"[^>]*\schecked') | ForEach-Object { $_.Groups[1].Value } | Sort-Object) }
 
 # $Ok has no type on purpose: with [bool], a list or text made the call fail and the check vanish from the results.
 function Check([string]$Id, [string]$Name, $Ok, [string]$Note = '') {

@@ -10,7 +10,7 @@ package main
 // How a rule gathers its evidence.
 const (
 	modePassiveDNS = "Passive: DNS"
-	modeActive     = "Active: connects to the organisation's own servers (opt-in)"
+	modeActive     = "Active: connects to the organisation's own servers"
 	modeIntel      = "Third-party intelligence (needs a second source to be trusted)"
 	modeRegistry   = "Passive: registration data (RDAP)"
 	modeOSINT      = "Passive: public sources (OSINT)"
@@ -19,7 +19,7 @@ const (
 // Rule categories, in the order the reference lists them.
 var ruleCategories = []string{
 	"DNS and domain", "Email authentication", "TLS and HTTPS", "Web exposure", "Cloud and storage",
-	"Exposure intelligence", "Threat lists and ransomware", "Threat intelligence (off by default)",
+	"Exposure intelligence", "Threat lists and ransomware", "Threat intelligence",
 }
 
 type ruleMeta struct {
@@ -77,7 +77,7 @@ var ruleIndex = map[string]ruleMeta{
 	"email-auth/dkim-short-key":        {"EASM-MAIL-014", "Email authentication", modePassiveDNS, "Low", "A DKIM key is exactly 1024 bits."},
 	"email-auth/no-mta-sts":            {"EASM-MAIL-015", "Email authentication", modePassiveDNS, "Low", "No TXT record at _mta-sts.<domain>."},
 	"email-auth/dnsbl-listed": {"EASM-MAIL-018", "Email authentication", modePassiveDNS, "High when a mail address (an MX server or a single SPF ip4: entry) is listed, Medium when only the domain's or www's web address is",
-		"With spam blocklists switched on (off by default): an IPv4 address of the domain's mail servers, SPF entries, domain or www is listed on a blocklist (see spam blocklists): the lookup returns 127.0.0.x."},
+		"With spam blocklists switched on: an IPv4 address of the domain's mail servers, SPF entries, domain or www is listed on a blocklist (see spam blocklists): the lookup returns 127.0.0.x."},
 	"email-auth/mta-sts-broken": {"EASM-MAIL-017", "Email authentication", modeActive, "Medium",
 		"With active checks on and a v=STSv1 record published: mta-sts.<domain> does not exist, its HTTPS certificate is not valid, /.well-known/mta-sts.txt does not answer 200, or the file lacks version: STSv1, a valid mode, max_age, or (unless mode is none) an mx: line."},
 	"email-auth/no-tls-rpt": {"EASM-MAIL-016", "Email authentication", modePassiveDNS, "Low", "No TXT record at _smtp._tls.<domain>."},
@@ -125,11 +125,17 @@ var ruleIndex = map[string]ruleMeta{
 	"insecure-auth-cookie": {"EASM-WEB-010", "Web exposure", modeActive, "Medium on a page recognised as a login portal (EASM-WEB-001), otherwise Low",
 		"The home page sets a cookie whose name looks like a session or sign-in cookie (sess, sid, auth, token, jwt, login, remember, PHPSESSID, JSESSIONID and similar) without HttpOnly, or over HTTPS without Secure."},
 	"archived-exposure": {"EASM-WEB-013", "Web exposure", modeOSINT, "Medium for configuration or secrets files and database dumps or backups; Low for log files, admin or diagnostic pages, compressed archives and spreadsheets; Info for documents",
-		"With archived-file discovery on (off by default): the Wayback Machine holds a capture (HTTP 200) of a URL on the domain or a subdomain whose path is a configuration or secrets file (.env, .git/config, .htpasswd, private keys, wp-config.php backups...), a database dump or backup (.sql, .bak, .dump...), a log file, an admin or diagnostic page (phpMyAdmin, server-status, Spring actuator...), a compressed archive, a spreadsheet or data export, or a document. One finding per host and kind, quoting the newest five URLs."},
+		"With archived-file discovery on: the Wayback Machine holds a capture (HTTP 200) of a URL on the domain or a subdomain whose path is a configuration or secrets file (.env, .git/config, .htpasswd, private keys, wp-config.php backups...), a database dump or backup (.sql, .bak, .dump...), a log file, an admin or diagnostic page (phpMyAdmin, server-status, Spring actuator...), a compressed archive, a spreadsheet or data export, or a document. One finding per host and kind, quoting the newest five URLs."},
 	"outdated-software": {"EASM-WEB-014", "Web exposure", modeActive, "Medium",
 		"The Server or X-Powered-By header names a version of PHP, Microsoft IIS, Apache or OpenSSL whose vendor support has ended (see unsupported server software). PHP and OpenSSL are skipped when the headers show a Linux distribution's build, because the distribution may still be fixing them."},
+	"malicious-script": {"EASM-WEB-016", "Web exposure", modeActive, "High",
+		"The home page loads a <script src> from a host used in the 2024 polyfill.io attack (polyfill.io, bootcdn.net, bootcss.com, staticfile.net, staticfile.org and the operator's other domains), or from a domain on the HaGeZi threat list. The list is not used once it is older than three days."},
+	"exposed-ai-service": {"EASM-EXP-011", "Exposure intelligence", modeActive, "Per service (see AI services): High when anyone can use it, change it or run code; Medium when only its details were seen",
+		"With network-service checks on: a web service answers one read-only request that is typical of an AI model server, notebook, cluster dashboard or vector database, without asking for a sign-in. Besides 80 and 443, only ports that exposure data already reports open are asked."},
+	"route-invalid": {"EASM-DNS-014", "DNS and domain", "Passive: routing data (RIPEstat)", "High when a network announces addresses whose owner allows only other networks to; Medium when only the size of the block is wrong",
+		"The block of addresses a name points into is announced by a network that the block's RPKI record (ROA) does not allow (invalid_asn), or in a smaller piece than it allows (invalid_length). A block without a record is not reported. Each block is asked once a day, at most 40 new ones per scan."},
 	"vulnerable-js-library": {"EASM-WEB-015", "Web exposure", modeActive, "Medium or Low, by the hole (see vulnerable JavaScript libraries)",
-		"The home page loads a listed library in a version with a published security hole. The version comes from the script's address, or from the banner in up to five of the site's own scripts (read when the storage or sensitive-path checks are on). Scripts on other hosts are judged by address only."},
+		"The home page loads a library in a version with a published security hole, by the built-in list or by the rules of the Retire.js project. The version comes from the script's address, or from the banner in up to five of the site's own scripts (read when the storage or sensitive-path checks are on). Scripts on other hosts are judged by address only."},
 	"mail-server-tls": {"EASM-TLS-014", "TLS and HTTPS", modeActive, "Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2)",
 		"A mail server named in the domain's MX records, on the organisation's own addresses, does not offer STARTTLS on port 25, offers only encryption older than TLS 1.2, or presents a certificate that is expired, untrusted or for another name. No message is offered. Nothing is reported when port 25 cannot be reached."},
 	"secret-in-page": {"EASM-WEB-012", "Web exposure", modeActive, "High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key",
@@ -154,8 +160,8 @@ var ruleIndex = map[string]ruleMeta{
 	// Exposure intelligence
 	"exposed-service": {"EASM-EXP-001", "Exposure intelligence", modeIntel, "High for the high-risk ports, Medium for the other risky ports (see risky ports)",
 		"An intelligence source reports one of the risky ports open on an address of the domain. Addresses on a CDN edge are skipped: tagged cdn by Shodan, or inside the published Cloudflare, Fastly, CloudFront or GitHub Pages ranges."},
-	"known-vuln": {"EASM-EXP-002", "Exposure intelligence", modeIntel, "High with any CVE in CISA KEV, an EPSS of 50% or more, or 10 or more CVEs; otherwise Medium",
-		"Shodan lists CVEs for the software versions seen on an address. CVEs in CISA KEV come first, then the highest FIRST EPSS scores. Shodan data alone leaves the finding unconfirmed (not counted or alerted): with active checks on, it is trusted when the agent's own web check sees the server announce the same product at the same version (Server or X-Powered-By header), or when an analyst confirms it."},
+	"known-vuln": {"EASM-EXP-002", "Exposure intelligence", modeIntel, "High with any CVE in CISA KEV, an EPSS of 50% or more, a Metasploit exploit rated Great or Excellent, or 10 or more CVEs; otherwise Medium",
+		"Shodan lists CVEs for the software versions seen on an address. CVEs in CISA KEV come first, then those with a Metasploit exploit that works over the network, then the highest FIRST EPSS scores. The finding also says how many of them public Nuclei templates test for. Shodan data alone leaves the finding unconfirmed (not counted or alerted): with active checks on, it is trusted when the agent's own web check sees the server announce the same product at the same version (Server or X-Powered-By header), or when an analyst confirms it."},
 	"ip-flagged": {"EASM-EXP-003", "Exposure intelligence", modeIntel, "High when Shodan tags it, Medium when only SANS ISC or IPsum reports it",
 		"Shodan tags an address compromised, malware or doublepulsar, or SANS ISC shows it recently attacking: reports in the last 30 days from at least 100 DShield sensors, or a compromised-host feed listing (Emerging Threats compromised, CINS Army) seen in the last 30 days. Older or sparser ISC data is kept as evidence only. Or IPsum lists it on three or more public blacklists. The sources are independent, so any two together make the finding trusted."},
 	"tor-exit": {"EASM-EXP-005", "Exposure intelligence", "Passive: Tor Project exit list (download)", "Medium",
@@ -165,32 +171,32 @@ var ruleIndex = map[string]ruleMeta{
 	"waf-origin-bypass": {"EASM-EXP-008", "Exposure intelligence", modeActive, "High",
 		"With network-service checks and cloud ranges on: a name whose addresses are all in a CDN's published ranges serves a 2xx home page through the CDN, and one of the organisation's own web addresses, asked for the same name over HTTPS, returns the same status and the same page (identical, or the same title and a length within 20%)."},
 	"snmp-default-creds": {"EASM-EXP-009", "Exposure intelligence", modeActive, "High",
-		"With the separate SNMP switch on (off by default): an SNMPv2c GET of sysDescr.0 to UDP 161 with the community public or private is answered."},
+		"With the separate SNMP switch on, on addresses outside shared CDN networks: an SNMPv2c GET of sysDescr.0 to UDP 161 with the community public or private is answered."},
 	"ntlm-info-leak": {"EASM-EXP-010", "Exposure intelligence", modeActive, "Low",
 		"With network-service checks on: a web service answers an NTLM NEGOTIATE (on / and, for Microsoft-looking hosts, the usual Exchange, AD FS and certificate-services paths) with a challenge that names the Active Directory domain, computer or Windows build."},
 	"eol-software": {"EASM-EXP-004", "Exposure intelligence", modeIntel, "Medium",
 		"Shodan tags an address eol-os or eol-product."},
 
 	// Threat lists: downloaded and matched on this machine, nothing is sent
-	"listed-malicious": {"EASM-THREAT-001", "Threat lists and ransomware", modeOSINT, "High",
-		"A public address one of the domain's names points at is a botnet control server on Feodo Tracker, or lies in a network on the Spamhaus DROP list; or (off by default) OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages."},
+	"listed-malicious": {"EASM-THREAT-001", "Threat lists and ransomware", modeOSINT, "High; Medium when your own name is on the HaGeZi list, which collects many sources",
+		"A public address one of the domain's names points at is a botnet control server on Feodo Tracker, lies in a network on the Spamhaus DROP lists, or is announced by a network operator on Spamhaus ASN-DROP; or the domain, one of its names or the target of an alias is on the HaGeZi threat list of malware, phishing and scam domains; or (off by default) C2IntelFeeds lists the address as a Cobalt Strike server, or OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages."},
 	"ransomware-claim": {"EASM-THREAT-002", "Threat lists and ransomware", modeOSINT, "High when the post names the domain, Medium when only the name matches",
 		"A post on a ransomware leak site in the last 90 days (RansomLook) gives the domain as the victim or names it in its text, or the victim's name, without words such as Inc or Ltd, is exactly the domain's own name or a configured brand word of four letters or more. Closed by hand."},
-	"infostealer-exposure": {"EASM-THREAT-003", "Threat intelligence (off by default)", modeOSINT, "High when staff logins are among them, Medium for customers' or users' logins only",
+	"infostealer-exposure": {"EASM-THREAT-003", "Threat intelligence", modeOSINT, "High when staff logins are among them, Medium for customers' or users' logins only",
 		"Hudson Rock knows of at least one computer infected with password-stealing malware that held a login for the domain."},
 
-	// Threat intelligence: outside your own attack surface, so off unless switched on in Settings
-	"lookalike-domain": {"EASM-BRAND-001", "Threat intelligence (off by default)", modeOSINT, "Medium when it accepts email (MX), otherwise Low",
+	// Threat intelligence: outside your own attack surface, so each can be switched off in Settings
+	"lookalike-domain": {"EASM-BRAND-001", "Threat intelligence", modeOSINT, "Medium when it accepts email (MX), otherwise Low",
 		"A variation of the domain (see look-alike techniques), or a domain that contains a brand word or is one letter from a long one (brand watch: certificates issued in the last 30 days, from crt.sh, and an optional newly registered domains feed), is registered by someone else and accepts email or has a web address. Left out: names on the domain's own name servers, or whose name servers or mail servers are under the domain, or that point at its own web server; names served by parking or resale services; and names with neither mail nor web."},
-	"phishing-clone": {"EASM-BRAND-004", "Threat intelligence (off by default)", "Active: visits look-alike sites (separate switch, off by default)", "High when the look-alike serves the same favicon (Shodan's MurmurHash3 hash) or a password field on a page with your title or name, Medium when only the page title matches",
+	"phishing-clone": {"EASM-BRAND-004", "Threat intelligence", "Active: visits look-alike sites (separate switch)", "High when the look-alike serves the same favicon (Shodan's MurmurHash3 hash) or a password field on a page with your title or name, Medium when only the page title matches",
 		"For each reported look-alike with a web address: its home page and /favicon.ico (HTTPS, then HTTP) are compared with those of the domain or www."},
-	"lookalike-tls-issued": {"EASM-BRAND-005", "Threat intelligence (off by default)", modeOSINT, "High (every reported look-alike accepts email or has a web address, see EASM-BRAND-001)",
+	"lookalike-tls-issued": {"EASM-BRAND-005", "Threat intelligence", modeOSINT, "High (every reported look-alike accepts email or has a web address, see EASM-BRAND-001)",
 		"Certificate Transparency (crt.sh) lists a still-valid certificate issued in the last 30 days for a reported look-alike (at most 10 look-alikes per scan)."},
-	"dependency-confusion": {"EASM-BRAND-006", "Threat intelligence (off by default)", "Active: the organisation's own web services, then npm and PyPI (separate switch, off by default)", "High when the name does not exist on npm or PyPI; Medium for a scoped npm name (@scope/name), which is only claimable if the scope is not registered",
+	"dependency-confusion": {"EASM-BRAND-006", "Threat intelligence", "Active: the organisation's own web services, then npm and PyPI (separate switch)", "High when the name does not exist on npm or PyPI; Medium for a scoped npm name (@scope/name), which is only claimable if the scope is not registered",
 		"With active checks on: a package name found in the source maps of a site's own scripts (node_modules/...), its /package.json dependencies or its /requirements.txt does not exist on the public registry (npm or PyPI answers 404)."},
-	"leaked-credentials": {"EASM-BRAND-002", "Threat intelligence (off by default)", modeOSINT, "High for 5 or more accounts in one breach, otherwise Medium",
+	"leaked-credentials": {"EASM-BRAND-002", "Threat intelligence", modeOSINT, "High for 5 or more accounts in one breach, otherwise Medium",
 		"Have I Been Pwned lists accounts at the domain in a breach (API key required)."},
-	"repo-exposure": {"EASM-BRAND-003", "Threat intelligence (off by default)", modeOSINT, "Medium",
+	"repo-exposure": {"EASM-BRAND-003", "Threat intelligence", modeOSINT, "Medium",
 		"GitHub code search finds the domain near words such as password, secret or token (token required)."},
 }
 
@@ -206,9 +212,9 @@ var dataSources = []dataSource{
 	{"CertSpotter", "Subdomain discovery (Certificate Transparency)", "None (100 requests/hour)", "The domain name", "On", "Inventory; a scan counts as complete when crt.sh or CertSpotter answered"},
 	{"HackerTarget", "Subdomain discovery", "None (about 50 requests/day)", "The domain name", "On", "Inventory"},
 	{"urlscan.io", "Subdomain discovery (public scans)", "None", "The domain name", "On", "Inventory"},
-	{"Wayback Machine", "Subdomain discovery (archived URLs)", "None", "The domain name", "Off (slow)", "Inventory"},
+	{"Wayback Machine", "Subdomain discovery (archived URLs)", "None", "The domain name", "On", "Inventory"},
 	{"ip.thc.org", "Subdomain discovery (passive DNS, certificates, scans)", "None (up to 10 paced requests per domain)", "The domain name", "On", "Inventory"},
-	{"Wayback Machine (archived files)", "Web exposure: files from your hosts kept in the public archive", "None", "The domain name", "Off", "WEB-013"},
+	{"Wayback Machine (archived files)", "Web exposure: files from your hosts kept in the public archive", "None", "The domain name", "On", "WEB-013"},
 	{"AlienVault OTX", "Subdomain discovery (passive DNS)", "Free key", "The domain name", "Off until a key is saved", "Inventory"},
 	{"Anubis (jonlu.ca)", "Subdomain discovery", "None", "The domain name", "Off (blocks automated clients)", "Inventory"},
 	{"Shodan DNS", "Subdomain discovery", "Shodan key (1 query credit per scan)", "The domain name", "Off", "Inventory"},
@@ -217,6 +223,7 @@ var dataSources = []dataSource{
 	{"DNS-over-HTTPS (Google, Cloudflare)", "DNS fallback when port 53 is blocked", "None", "Host names", "On", "All DNS and email rules"},
 	{"Team Cymru", "IP to network owner (DNS)", "None", "IP addresses", "On", "DNS-003"},
 	{"RIPEstat", "IP to network owner (fallback)", "None", "IP addresses", "On", "DNS-003"},
+	{"RIPEstat (RPKI)", "Whether the right network announces your addresses", "None", "Network blocks and their network number", "On", "DNS-014"},
 	{"Cloud and CDN IP ranges (AWS, Google Cloud, Cloudflare, Fastly, Oracle Cloud, GitHub)", "Reference download", "None", "Nothing (plain downloads)", "On", "EXP-001 skips CDN edges; findings name the hosting provider"},
 	{"RDAP (rdap.org)", "Registration data", "None", "The domain name", "On", "DNS-006"},
 	{"crt.sh brand watch", "Look-alikes: certificates for new domains containing a brand word", "None", "The brand words (each domain's own name, plus any configured)", "On when the look-alike check is on", "BRAND-001, BRAND-005"},
@@ -230,10 +237,16 @@ var dataSources = []dataSource{
 	{"FIRST EPSS", "Vulnerability intelligence", "None", "CVE identifiers", "On", "EXP-002 severity and ordering"},
 	{"Feodo Tracker (abuse.ch)", "Threat list: botnet control servers (download)", "None", "Nothing (plain download)", "On", "THREAT-001"},
 	{"Spamhaus DROP", "Threat list: criminal networks (download)", "None", "Nothing (plain download)", "On", "THREAT-001"},
+	{"Spamhaus DROP (IPv6) and ASN-DROP", "Threat list: criminal IPv6 networks and network operators (downloads)", "None", "Nothing (plain downloads)", "On", "THREAT-001"},
+	{"HaGeZi Threat Intelligence Feeds (mini)", "Threat list: malware, phishing and scam domains (download)", "None", "Nothing (plain download)", "On", "THREAT-001, WEB-016"},
+	{"C2IntelFeeds", "Threat list: Cobalt Strike control servers (download)", "None", "Nothing (plain download)", "Off (non-commercial use only)", "THREAT-001"},
+	{"Metasploit module list", "Vulnerability intelligence: ready-made exploits (download)", "None", "Nothing (plain download)", "On", "EXP-002 severity and ordering"},
+	{"Nuclei CVE list", "Vulnerability intelligence: what public scanners test for (download)", "None", "Nothing (plain download)", "On", "EXP-002"},
+	{"Retire.js", "Rules: JavaScript libraries with published holes (download)", "None", "Nothing (plain download)", "On (with active checks)", "WEB-015"},
 	{"IPsum", "Threat list: addresses on three or more blacklists (download)", "None", "Nothing (plain download)", "On", "EXP-003 (an independent second source to Shodan's tags)"},
 	{"RansomLook", "Ransomware leak-site posts (download)", "None", "Nothing (plain download, matched on this machine)", "On", "THREAT-002"},
 	{"OpenPhish community feed", "Threat list: phishing pages (download)", "None", "Nothing (plain download)", "Off (non-commercial use only)", "THREAT-001"},
-	{"Hudson Rock", "Logins stolen by malware", "None", "The domain name", "Off", "THREAT-003"},
+	{"Hudson Rock", "Logins stolen by malware", "None", "The domain name", "On", "THREAT-003"},
 	{"can-i-take-over-xyz fingerprints", "Takeover intelligence (download)", "None", "Nothing (plain download)", "On", "DNS-001, DNS-007"},
 	{"Have I Been Pwned", "Leak monitoring", "Paid key, verified domain", "The domain name", "Off until a key is saved", "BRAND-002"},
 	{"GitHub code search", "Leak monitoring", "Token", "The domain name", "Off until a token is saved", "BRAND-003"},

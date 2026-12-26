@@ -146,7 +146,7 @@ func newFeedServer(t *testing.T) *feedServer {
 
 func (fs *feedServer) urls() feedURLs {
 	u := feedURLs{}
-	for _, n := range append(append([]string{feedTakeover}, threatFeeds...), cloudFeeds...) {
+	for _, n := range append(append([]string{feedTakeover, feedRetire}, threatFeeds...), cloudFeeds...) {
 		u[n] = fs.srv.URL + "/" + n
 	}
 	return u

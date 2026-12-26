@@ -52,7 +52,7 @@
     </details>
     <fieldset class="wide firstscan">
       <legend>First scan</legend>
-      <p class="hint">Without these the first scan is passive: it only asks public sources and never contacts the domain's own servers. Only tick them for systems you are allowed to test.</p>
+      <p class="hint">{{if .Settings.ActiveChecks}}Active checks are on, so the scan also connects to the domain's own servers. You can switch them off under Settings → Active checks.{{else}}Without these the first scan is passive: it only asks public sources and never contacts the domain's own servers.{{end}} Only add systems you are allowed to test.</p>
       <label class="check"><input type="checkbox" name="first_active" value="1" {{if or .Settings.ActiveChecks (index .Form "first_active")}}checked{{end}} {{if .Settings.ActiveChecks}}disabled{{end}}>
         <span>Active scanning enabled{{if .Settings.ActiveChecks}} <span class="muted">(on for every scan in Settings)</span>{{end}}<span class="hint">Connect to the domain's own servers: TLS certificates, home pages, exposed files and cloud storage, as set under Settings → Active checks.</span></span></label>
       <label class="check"><input type="checkbox" name="first_shots" value="1" {{if or .Settings.Screenshots (index .Form "first_shots")}}checked{{end}} {{if .Settings.Screenshots}}disabled{{end}}>

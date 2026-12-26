@@ -294,6 +294,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /settings", s.auth(permAdmin, s.settingsView))
 	mux.HandleFunc("POST /settings", s.auth(permAdmin, s.settingsSave))
+	mux.HandleFunc("POST /settings/recommended", s.auth(permAdmin, s.settingsRecommended))
 	mux.HandleFunc("POST /settings/listen", s.auth(permAdmin, s.settingsListen))
 	mux.HandleFunc("POST /settings/backup", s.auth(permAdmin, s.backupSave))
 	mux.HandleFunc("POST /settings/backup/now", s.auth(permAdmin, s.backupNow))
@@ -418,10 +419,20 @@ func randToken(n int) string {
 	return hex.EncodeToString(b)
 }
 
+// owes2FA reports whether an account must set up two-factor before it can do anything else.
+// Every way to get a session asks: sign-in, first-time setup, and a restart.
+func (s *Server) owes2FA(u *User) bool {
+	if u.Kind != kindLocal || u.TOTPOn {
+		return false
+	}
+	st, err := s.store.LoadSettings()
+	return err != nil || st.Require2FA
+}
+
 // newSession creates a session and its CSRF token.
 func (s *Server) newSession(w http.ResponseWriter, u *User) *Session {
 	tok := randToken(32)
-	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: randToken(16),
+	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: randToken(16), Need2FA: s.owes2FA(u),
 		Expires: time.Now().Add(sessionIdle), hash: hashToken(tok)}
 	sess.savedExpires = sess.Expires
 	s.mu.Lock()
@@ -497,7 +508,7 @@ func (s *Server) restoreSession(tok string) *Session {
 		s.store.DeleteSession(hash)
 		return nil
 	}
-	sess := &Session{Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: csrf,
+	sess := &Session{Need2FA: s.owes2FA(u), Kind: u.Kind, UserID: u.ID, Username: u.Username, Role: u.Role, CSRF: csrf,
 		Expires: time.Now().Add(sessionIdle), hash: hash, savedExpires: expires}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -825,11 +836,6 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, u *User) {
 	ip := clientIP(r)
 	s.clearFails(signInKeys(ip, u.Username))
 	sess := s.newSession(w, u)
-	if st, err := s.store.LoadSettings(); err == nil && st.Require2FA && u.Kind == kindLocal && !u.TOTPOn {
-		s.mu.Lock()
-		sess.Need2FA = true
-		s.mu.Unlock()
-	}
 	s.store.TouchLogin(u.ID)
 	s.auditAs(u.Username, u.Kind, r, "login", "", "")
 	s.log.Info("user signed in", "user", u.Username, "ip", ip)
@@ -1450,7 +1456,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request, sess *Session)
 var eventKinds = []string{"subdomain", "cert", "dns-a", "dns-aaaa", "dns-cname", "dns-ns", "dns-mx", "dns-txt",
 	"dangling-cname", "dangling-ns", "dangling-mx", "dns-wildcard", "domain-unlocked", "ct-unauthorized-ca", "shadow-it-ct-subdomain",
 	"asn-unexpected", "private-ip", "email-auth", "dns-removed", "host-gone", "service-removed", "finding-resolved", "web-service", "related-domain", "lookalike-domain", "archived-exposure", "leaked-credentials", "repo-exposure",
-	"listed-malicious", "ransomware-claim", "infostealer-exposure", "cloud-service", supplierKind, exploitedKind}
+	"listed-malicious", "ransomware-claim", "infostealer-exposure", "malicious-script", "exposed-ai-service", "route-invalid", "cloud-service", supplierKind, exploitedKind}
 
 // events renders the change log.
 func (s *Server) events(w http.ResponseWriter, r *http.Request, sess *Session) {
@@ -1732,6 +1738,8 @@ func parseSettingsForm(r *http.Request, cur Settings) (Settings, error) {
 	s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled = on("tor_exit_enabled"), on("cloud_ranges_enabled"), on("takeover_feed_enabled")
 	s.FeodoEnabled, s.DROPEnabled, s.IPsumEnabled = on("feodo_enabled"), on("drop_enabled"), on("ipsum_enabled")
 	s.RansomwareEnabled, s.OpenPhishEnabled, s.HudsonRockEnabled = on("ransomware_enabled"), on("openphish_enabled"), on("hudsonrock_enabled")
+	s.BadDomainsEnabled, s.C2IntelEnabled, s.ExploitsEnabled = on("bad_domains_enabled"), on("c2intel_enabled"), on("exploits_enabled")
+	s.RetireJSEnabled, s.RPKIEnabled = on("retirejs_enabled"), on("rpki_enabled")
 	s.ShodanEnabled, s.ShodanDomainLookup = on("shodan_enabled"), on("shodan_domain_lookup")
 	s.CensysEnabled, s.CensysOrgID, s.VirusTotalEnabled = on("censys_enabled"), str("censys_org_id"), on("virustotal_enabled")
 	s.HIBPEnabled, s.GitHubEnabled = on("hibp_enabled"), on("github_enabled")
@@ -1761,6 +1769,23 @@ func (s *Server) settingsView(w http.ResponseWriter, r *http.Request, sess *Sess
 		"Listen": s.listenView(), "Brand": s.brandingView(), "Cert": s.certView(), "Backup": s.backupView(),
 		"MCP": s.mcpView(r, st),
 	})
+}
+
+// settingsRecommended switches on every check that needs no key. A new installation starts that way;
+// this is for one that was set up by an earlier release.
+func (s *Server) settingsRecommended(w http.ResponseWriter, r *http.Request, sess *Session) {
+	st, err := s.store.LoadSettings()
+	if err == nil {
+		st.switchOnKeyless()
+		err = s.store.SaveSettings(st)
+	}
+	if err != nil {
+		s.serverError(w, r, sess, err)
+		return
+	}
+	s.audit(sess, r, "settings.recommended", "settings", "every check that needs no key switched on")
+	s.flash(sess, "good", "Every check that needs no key is on, from the next scan. You can switch each one off below.")
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // listenView describes the web server's listen address for the Settings page.
@@ -1911,10 +1936,13 @@ var threatIntelChecks = []threatCheck{
 	{"stolen logins", "infostealer-exposure", func(s Settings) bool { return s.HudsonRockEnabled }},
 }
 
-// threatListChecks are the threat-list checks that are on by default; switching one off closes its findings too.
+// threatListChecks are the threat-list checks; switching one off closes its findings too.
 var threatListChecks = []threatCheck{
 	{"ransomware claims", "ransomware-claim", func(s Settings) bool { return s.RansomwareEnabled }},
-	{"threat list", "listed-malicious", func(s Settings) bool { return s.FeodoEnabled || s.DROPEnabled || s.OpenPhishEnabled }},
+	{"threat list", "listed-malicious", func(s Settings) bool {
+		return s.FeodoEnabled || s.DROPEnabled || s.OpenPhishEnabled || s.BadDomainsEnabled || s.C2IntelEnabled
+	}},
+	{"route origin", "route-invalid", func(s Settings) bool { return s.RPKIEnabled }},
 }
 
 // closeSwitchedOffIntel closes the open findings of each threat-intelligence check that was just

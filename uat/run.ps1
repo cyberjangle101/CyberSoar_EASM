@@ -1,7 +1,7 @@
 # Runs the whole UAT suite and exits non-zero if any check fails or a script does not finish.
 #   powershell -ExecutionPolicy Bypass -File .\uat\run.ps1 -Exe <easm-agent.exe> [-PreviousExe <exe>] [-SkipService]
 # Steps: scanning UAT on a fresh lab; evidence and corroboration UAT on a second fresh lab; the
-# upgrade test from -PreviousExe; the Windows service test (needs an elevated prompt).
+# defaults of a new installation; the upgrade test from -PreviousExe; the Windows service test (needs an elevated prompt).
 # The lab runs from this checkout's source (go test), the other steps from -Exe.
 param([Parameter(Mandatory)][string]$Exe, [string]$PreviousExe, [switch]$SkipService)
 $ErrorActionPreference = 'Stop'
@@ -43,10 +43,11 @@ function Step([string]$Script, [string[]]$ScriptArgs = @()) {
     & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $Script) @ScriptArgs | Out-Host
 }
 
-$expected = @('scan', 'evidence', 'trust', 'sources')
+$expected = @('scan', 'evidence', 'trust', 'sources', 'fresh')
 $lab = Start-Lab; try { Step 'scan.ps1' } finally { Stop-Lab $lab }
 $lab = Start-Lab; try { Step 'evidence.ps1'; Step 'trust.ps1' } finally { Stop-Lab $lab }
 $lab = Start-Lab; try { Step 'sources.ps1' } finally { Stop-Lab $lab }
+Step 'fresh.ps1' @('-Exe', $Exe)
 if ($PreviousExe) { $expected += 'upgrade'; Step 'upgrade.ps1' @('-OldExe', (Resolve-Path $PreviousExe).Path, '-NewExe', $Exe) }
 if (-not $SkipService) { $expected += 'service'; Step 'service.ps1' @('-Exe', $Exe) }
 

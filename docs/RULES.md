@@ -20,37 +20,39 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-BRAND-001 | A look-alike of your domain is registered | `lookalike-domain` | Passive: public sources (OSINT) | Medium when it accepts email (MX), otherwise Low |
 | EASM-BRAND-002 | Accounts at your domain appear in a data breach | `leaked-credentials` | Passive: public sources (OSINT) | High for 5 or more accounts in one breach, otherwise Medium |
 | EASM-BRAND-003 | Public code mentions your domain next to secret-like words | `repo-exposure` | Passive: public sources (OSINT) | Medium |
-| EASM-BRAND-004 | Look-alike site copies yours | `phishing-clone` | Active: visits look-alike sites (separate switch, off by default) | High when the look-alike serves the same favicon (Shodan's MurmurHash3 hash) or a password field on a page with your title or name, Medium when only the page title matches |
+| EASM-BRAND-004 | Look-alike site copies yours | `phishing-clone` | Active: visits look-alike sites (separate switch) | High when the look-alike serves the same favicon (Shodan's MurmurHash3 hash) or a password field on a page with your title or name, Medium when only the page title matches |
 | EASM-BRAND-005 | New certificate issued for a look-alike domain | `lookalike-tls-issued` | Passive: public sources (OSINT) | High (every reported look-alike accepts email or has a web address, see EASM-BRAND-001) |
-| EASM-BRAND-006 | Internal package name could be published by anyone | `dependency-confusion` | Active: the organisation's own web services, then npm and PyPI (separate switch, off by default) | High when the name does not exist on npm or PyPI; Medium for a scoped npm name (@scope/name), which is only claimable if the scope is not registered |
-| EASM-CLOUD-001 | Cloud storage bucket can be listed by anyone | `bucket-public` | Active: connects to the organisation's own servers (opt-in) | High; Medium for a bucket the site only links to whose name does not carry the domain's name (it may be a supplier's) |
-| EASM-CLOUD-002 | Name points to a storage bucket that does not exist | `bucket-takeover` | Active: connects to the organisation's own servers (opt-in) | High |
+| EASM-BRAND-006 | Internal package name could be published by anyone | `dependency-confusion` | Active: the organisation's own web services, then npm and PyPI (separate switch) | High when the name does not exist on npm or PyPI; Medium for a scoped npm name (@scope/name), which is only claimable if the scope is not registered |
+| EASM-CLOUD-001 | Cloud storage bucket can be listed by anyone | `bucket-public` | Active: connects to the organisation's own servers | High; Medium for a bucket the site only links to whose name does not carry the domain's name (it may be a supplier's) |
+| EASM-CLOUD-002 | Name points to a storage bucket that does not exist | `bucket-takeover` | Active: connects to the organisation's own servers | High |
 | EASM-CLOUD-003 | Managed database or cache named in public DNS | `cloud-datastore` | Passive: DNS | Medium |
-| EASM-CLOUD-006 | Cloud load balancer has no healthy backend | `orphaned-load-balancer` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-CLOUD-007 | Serverless function or API endpoint answers without authentication | `exposed-function-url` | Active: connects to the organisation's own servers (opt-in) | High when the JSON answer carries data (two or more fields or items), otherwise Medium |
-| EASM-CLOUD-008 | Firebase database can be read by anyone | `firebase-public` | Active: connects to the organisation's own servers (opt-in) | High; Medium when the database is empty |
+| EASM-CLOUD-006 | Cloud load balancer has no healthy backend | `orphaned-load-balancer` | Active: connects to the organisation's own servers | Medium |
+| EASM-CLOUD-007 | Serverless function or API endpoint answers without authentication | `exposed-function-url` | Active: connects to the organisation's own servers | High when the JSON answer carries data (two or more fields or items), otherwise Medium |
+| EASM-CLOUD-008 | Firebase database can be read by anyone | `firebase-public` | Active: connects to the organisation's own servers | High; Medium when the database is empty |
 | EASM-DNS-001 | Dangling CNAME (possible subdomain takeover) | `dangling-cname` | Passive: DNS | High on a claim-able platform (see takeover platforms, plus the can-i-take-over-xyz services that report NXDOMAIN), otherwise Low |
 | EASM-DNS-002 | Private address in public DNS | `private-ip` | Passive: DNS | Low |
 | EASM-DNS-003 | Address outside expected ownership | `asn-unexpected` | Passive: DNS | High |
 | EASM-DNS-004 | No CAA record | `email-auth/no-caa` | Passive: DNS | Low |
 | EASM-DNS-005 | DNSSEC is not enabled | `email-auth/no-dnssec` | Passive: DNS | Low |
 | EASM-DNS-006 | Domain registration expiring | `domain-expiry` | Passive: registration data (RDAP) | High within 14 days (or expired), Medium within 30, Low within 60 |
-| EASM-DNS-007 | Name shows an unclaimed service page (subdomain takeover) | `subdomain-takeover` | Active: connects to the organisation's own servers (opt-in) | High |
+| EASM-DNS-007 | Name shows an unclaimed service page (subdomain takeover) | `subdomain-takeover` | Active: connects to the organisation's own servers | High |
 | EASM-DNS-008 | Delegated zone can be taken over (dangling NS) | `dangling-ns` | Passive: DNS | High when the nameservers' domain is not registered, or when every delegated nameserver answers REFUSED or SERVFAIL, is not authoritative for the zone or does not exist; Medium when the nameservers' domain is registered but withdrawn from DNS |
 | EASM-DNS-009 | Mail server record points at a lapsed or missing name (dangling MX) | `dangling-mx` | Passive: DNS | High when the mail server's domain is not registered, Medium when it is registered but withdrawn from DNS, Low when only the mail server name does not exist |
-| EASM-DNS-010 | Nameserver allows a full zone transfer (AXFR) | `dns-zone-transfer` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-DNS-011 | DNS server resolves names for anyone | `dns-open-resolver` | Active: connects to the organisation's own servers (opt-in) | Medium |
+| EASM-DNS-010 | Nameserver allows a full zone transfer (AXFR) | `dns-zone-transfer` | Active: connects to the organisation's own servers | High |
+| EASM-DNS-011 | DNS server resolves names for anyone | `dns-open-resolver` | Active: connects to the organisation's own servers | Medium |
 | EASM-DNS-012 | Domain has no registrar transfer lock | `domain-unlocked` | Passive: registration data (RDAP) | Medium |
 | EASM-DNS-013 | Wildcard DNS answers for any name | `dns-wildcard` | Passive: DNS | Low |
+| EASM-DNS-014 | Your addresses are announced by a network that is not allowed to | `route-invalid` | Passive: routing data (RIPEstat) | High when a network announces addresses whose owner allows only other networks to; Medium when only the size of the block is wrong |
 | EASM-EXP-001 | Sensitive service reachable from the internet | `exposed-service` | Third-party intelligence (needs a second source to be trusted) | High for the high-risk ports, Medium for the other risky ports (see risky ports) |
-| EASM-EXP-002 | Host associated with known vulnerabilities (CVEs) | `known-vuln` | Third-party intelligence (needs a second source to be trusted) | High with any CVE in CISA KEV, an EPSS of 50% or more, or 10 or more CVEs; otherwise Medium |
+| EASM-EXP-002 | Host associated with known vulnerabilities (CVEs) | `known-vuln` | Third-party intelligence (needs a second source to be trusted) | High with any CVE in CISA KEV, an EPSS of 50% or more, a Metasploit exploit rated Great or Excellent, or 10 or more CVEs; otherwise Medium |
 | EASM-EXP-003 | Address flagged as compromised or malicious | `ip-flagged` | Third-party intelligence (needs a second source to be trusted) | High when Shodan tags it, Medium when only SANS ISC or IPsum reports it |
 | EASM-EXP-004 | End-of-life operating system or software | `eol-software` | Third-party intelligence (needs a second source to be trusted) | Medium |
 | EASM-EXP-005 | Address is a Tor exit node | `tor-exit` | Passive: Tor Project exit list (download) | Medium |
-| EASM-EXP-006 | Database, cache or control API answers without a password | `unauthenticated-datastore` | Active: connects to the organisation's own servers (opt-in) | High; Medium for Prometheus, which exposes configuration and metrics rather than data |
-| EASM-EXP-008 | Site behind a CDN can be reached directly at its origin | `waf-origin-bypass` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-EXP-009 | Device accepts the default SNMP password | `snmp-default-creds` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-EXP-010 | NTLM sign-in reveals internal Windows details | `ntlm-info-leak` | Active: connects to the organisation's own servers (opt-in) | Low |
+| EASM-EXP-006 | Database, cache or control API answers without a password | `unauthenticated-datastore` | Active: connects to the organisation's own servers | High; Medium for Prometheus, which exposes configuration and metrics rather than data |
+| EASM-EXP-008 | Site behind a CDN can be reached directly at its origin | `waf-origin-bypass` | Active: connects to the organisation's own servers | High |
+| EASM-EXP-009 | Device accepts the default SNMP password | `snmp-default-creds` | Active: connects to the organisation's own servers | High |
+| EASM-EXP-010 | NTLM sign-in reveals internal Windows details | `ntlm-info-leak` | Active: connects to the organisation's own servers | Low |
+| EASM-EXP-011 | AI service is open to anyone | `exposed-ai-service` | Active: connects to the organisation's own servers | Per service (see AI services): High when anyone can use it, change it or run code; Medium when only its details were seen |
 | EASM-MAIL-001 | No SPF record | `email-auth/no-spf` | Passive: DNS | Medium |
 | EASM-MAIL-002 | More than one SPF record | `email-auth/spf-multiple` | Passive: DNS | High |
 | EASM-MAIL-003 | SPF allows any sender | `email-auth/spf-permissive` | Passive: DNS | High |
@@ -67,7 +69,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-MAIL-014 | DKIM key is 1024 bits | `email-auth/dkim-short-key` | Passive: DNS | Low |
 | EASM-MAIL-015 | No MTA-STS policy | `email-auth/no-mta-sts` | Passive: DNS | Low |
 | EASM-MAIL-016 | No TLS reporting address | `email-auth/no-tls-rpt` | Passive: DNS | Low |
-| EASM-MAIL-017 | MTA-STS policy is published but unusable | `email-auth/mta-sts-broken` | Active: connects to the organisation's own servers (opt-in) | Medium |
+| EASM-MAIL-017 | MTA-STS policy is published but unusable | `email-auth/mta-sts-broken` | Active: connects to the organisation's own servers | Medium |
 | EASM-MAIL-018 | Mail or web address is on a spam blocklist | `email-auth/dnsbl-listed` | Passive: DNS | High when a mail address (an MX server or a single SPF ip4: entry) is listed, Medium when only the domain's or www's web address is |
 | EASM-MAIL-019 | SPF trusts a domain anyone can register | `email-auth/spf-takeover` | Passive: DNS | High when the domain is not registered, Medium when it is registered but withdrawn from DNS |
 | EASM-MAIL-020 | SPF includes a name with no SPF record | `email-auth/spf-broken-include` | Passive: DNS | Medium |
@@ -75,40 +77,41 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 | EASM-MAIL-022 | DMARC reports go to a domain anyone can register | `email-auth/dmarc-report-takeover` | Passive: DNS | Medium |
 | EASM-MAIL-023 | DMARC reports are not accepted by their destination | `email-auth/dmarc-reports-refused` | Passive: DNS | Low |
 | EASM-MAIL-024 | DKIM key depends on a domain anyone can register | `email-auth/dkim-takeover` | Passive: DNS | High when the domain is not registered, Medium when it is registered but withdrawn from DNS |
-| EASM-THREAT-001 | Your name or address is on a list of criminal infrastructure | `listed-malicious` | Passive: public sources (OSINT) | High |
+| EASM-THREAT-001 | Your name or address is on a list of criminal infrastructure | `listed-malicious` | Passive: public sources (OSINT) | High; Medium when your own name is on the HaGeZi list, which collects many sources |
 | EASM-THREAT-002 | A ransomware group claims to have attacked you | `ransomware-claim` | Passive: public sources (OSINT) | High when the post names the domain, Medium when only the name matches |
 | EASM-THREAT-003 | Logins for your domain were stolen by malware | `infostealer-exposure` | Passive: public sources (OSINT) | High when staff logins are among them, Medium for customers' or users' logins only |
-| EASM-TLS-001 | TLS certificate has expired | `tls-expired` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-TLS-002 | TLS certificate expires soon | `tls-expiring` | Active: connects to the organisation's own servers (opt-in) | High within 7 days, Medium within 30 |
-| EASM-TLS-003 | TLS certificate does not match the host name | `tls-hostname` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-004 | TLS certificate is not trusted | `tls-untrusted` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-005 | Server still accepts TLS 1.0 / 1.1 | `tls-legacy` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-006 | TLS certificate uses a weak key | `tls-weak-key` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-007 | TLS certificate is signed with SHA-1 or MD5 | `tls-weak-signature` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-008 | HTTPS site does not send HSTS | `hsts-missing` | Active: connects to the organisation's own servers (opt-in) | Low |
-| EASM-TLS-009 | HTTP does not redirect to HTTPS | `no-https-redirect` | Active: connects to the organisation's own servers (opt-in) | Low |
-| EASM-TLS-010 | Server agrees to weak TLS cipher suites | `tls-weak-cipher` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-TLS-011 | Default certificate reveals internal host names | `tls-sni-hostname-leak` | Active: connects to the organisation's own servers (opt-in) | Low |
+| EASM-TLS-001 | TLS certificate has expired | `tls-expired` | Active: connects to the organisation's own servers | High |
+| EASM-TLS-002 | TLS certificate expires soon | `tls-expiring` | Active: connects to the organisation's own servers | High within 7 days, Medium within 30 |
+| EASM-TLS-003 | TLS certificate does not match the host name | `tls-hostname` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-004 | TLS certificate is not trusted | `tls-untrusted` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-005 | Server still accepts TLS 1.0 / 1.1 | `tls-legacy` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-006 | TLS certificate uses a weak key | `tls-weak-key` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-007 | TLS certificate is signed with SHA-1 or MD5 | `tls-weak-signature` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-008 | HTTPS site does not send HSTS | `hsts-missing` | Active: connects to the organisation's own servers | Low |
+| EASM-TLS-009 | HTTP does not redirect to HTTPS | `no-https-redirect` | Active: connects to the organisation's own servers | Low |
+| EASM-TLS-010 | Server agrees to weak TLS cipher suites | `tls-weak-cipher` | Active: connects to the organisation's own servers | Medium |
+| EASM-TLS-011 | Default certificate reveals internal host names | `tls-sni-hostname-leak` | Active: connects to the organisation's own servers | Low |
 | EASM-TLS-012 | Certificate issued by an authority your CAA record does not allow | `ct-unauthorized-ca` | Passive: public sources (OSINT) | High |
 | EASM-TLS-013 | New host appeared in Certificate Transparency and is live | `shadow-it-ct-subdomain` | Passive: public sources (OSINT) | Medium when the active web check reached a web service on it, otherwise Low |
-| EASM-TLS-014 | Mail server encryption is missing, out of date or its certificate fails | `mail-server-tls` | Active: connects to the organisation's own servers (opt-in) | Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2) |
-| EASM-WEB-001 | Login portal or admin console is public | `login-portal` | Active: connects to the organisation's own servers (opt-in) | Per product (see login portals): High for infrastructure consoles, Medium for remote-access gateways, webmail/SSO and monitoring or collaboration tools, Low for website sign-ins |
-| EASM-WEB-002 | Sensitive file or page is publicly readable | `exposed-path` | Active: connects to the organisation's own servers (opt-in) | Per file: High, Medium or Low (see sensitive files) |
-| EASM-WEB-003 | Default web server page is public | `default-page` | Active: connects to the organisation's own servers (opt-in) | Low |
-| EASM-WEB-004 | No security.txt on the main site | `no-security-txt` | Active: connects to the organisation's own servers (opt-in) | Low |
-| EASM-WEB-005 | Web server directory listing is enabled | `directory-listing` | Active: connects to the organisation's own servers (opt-in) | High when the listing links to archives, dumps or backups (.zip, .tar, .sql, .bak, .dump, .db and similar), otherwise Medium |
-| EASM-WEB-006 | API documentation or GraphQL schema is public | `exposed-api-schema` | Active: connects to the organisation's own servers (opt-in) | Medium for Swagger UI and GraphQL introspection, Low for an API description file; Low on hosts named like developer or test systems (dev, test, staging, qa, uat, sandbox, docs) |
-| EASM-WEB-007 | CORS trusts any web site, with the visitor's cookies | `cors-credential-leak` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-WEB-008 | Application runs in debug mode or announces exact versions | `debug-mode-enabled` | Active: connects to the organisation's own servers (opt-in) | Per sign (see debug signs): High for interactive debuggers and environment dumps, Medium for detailed error pages; Low for headers announcing exact versions |
-| EASM-WEB-009 | Page loads a script from a domain anyone can register | `second-order-script-takeover` | Active: connects to the organisation's own servers (opt-in) | High |
-| EASM-WEB-010 | Session cookie without Secure or HttpOnly | `insecure-auth-cookie` | Active: connects to the organisation's own servers (opt-in) | Medium on a page recognised as a login portal (EASM-WEB-001), otherwise Low |
-| EASM-WEB-011 | Baseline security headers are missing | `missing-security-headers` | Active: connects to the organisation's own servers (opt-in) | Medium when a login portal (EASM-WEB-001) can be framed (no X-Frame-Options or CSP frame-ancestors), otherwise Low |
-| EASM-WEB-012 | API key or secret in a public web page | `secret-in-page` | Active: connects to the organisation's own servers (opt-in) | High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key |
+| EASM-TLS-014 | Mail server encryption is missing, out of date or its certificate fails | `mail-server-tls` | Active: connects to the organisation's own servers | Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2) |
+| EASM-WEB-001 | Login portal or admin console is public | `login-portal` | Active: connects to the organisation's own servers | Per product (see login portals): High for infrastructure consoles, Medium for remote-access gateways, webmail/SSO and monitoring or collaboration tools, Low for website sign-ins |
+| EASM-WEB-002 | Sensitive file or page is publicly readable | `exposed-path` | Active: connects to the organisation's own servers | Per file: High, Medium or Low (see sensitive files) |
+| EASM-WEB-003 | Default web server page is public | `default-page` | Active: connects to the organisation's own servers | Low |
+| EASM-WEB-004 | No security.txt on the main site | `no-security-txt` | Active: connects to the organisation's own servers | Low |
+| EASM-WEB-005 | Web server directory listing is enabled | `directory-listing` | Active: connects to the organisation's own servers | High when the listing links to archives, dumps or backups (.zip, .tar, .sql, .bak, .dump, .db and similar), otherwise Medium |
+| EASM-WEB-006 | API documentation or GraphQL schema is public | `exposed-api-schema` | Active: connects to the organisation's own servers | Medium for Swagger UI and GraphQL introspection, Low for an API description file; Low on hosts named like developer or test systems (dev, test, staging, qa, uat, sandbox, docs) |
+| EASM-WEB-007 | CORS trusts any web site, with the visitor's cookies | `cors-credential-leak` | Active: connects to the organisation's own servers | High |
+| EASM-WEB-008 | Application runs in debug mode or announces exact versions | `debug-mode-enabled` | Active: connects to the organisation's own servers | Per sign (see debug signs): High for interactive debuggers and environment dumps, Medium for detailed error pages; Low for headers announcing exact versions |
+| EASM-WEB-009 | Page loads a script from a domain anyone can register | `second-order-script-takeover` | Active: connects to the organisation's own servers | High |
+| EASM-WEB-010 | Session cookie without Secure or HttpOnly | `insecure-auth-cookie` | Active: connects to the organisation's own servers | Medium on a page recognised as a login portal (EASM-WEB-001), otherwise Low |
+| EASM-WEB-011 | Baseline security headers are missing | `missing-security-headers` | Active: connects to the organisation's own servers | Medium when a login portal (EASM-WEB-001) can be framed (no X-Frame-Options or CSP frame-ancestors), otherwise Low |
+| EASM-WEB-012 | API key or secret in a public web page | `secret-in-page` | Active: connects to the organisation's own servers | High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key |
 | EASM-WEB-013 | Files that should not be public were archived from your site | `archived-exposure` | Passive: public sources (OSINT) | Medium for configuration or secrets files and database dumps or backups; Low for log files, admin or diagnostic pages, compressed archives and spreadsheets; Info for documents |
-| EASM-WEB-014 | Web server runs software that is no longer supported | `outdated-software` | Active: connects to the organisation's own servers (opt-in) | Medium |
-| EASM-WEB-015 | Web page uses a JavaScript library with a known hole | `vulnerable-js-library` | Active: connects to the organisation's own servers (opt-in) | Medium or Low, by the hole (see vulnerable JavaScript libraries) |
+| EASM-WEB-014 | Web server runs software that is no longer supported | `outdated-software` | Active: connects to the organisation's own servers | Medium |
+| EASM-WEB-015 | Web page uses a JavaScript library with a known hole | `vulnerable-js-library` | Active: connects to the organisation's own servers | Medium or Low, by the hole (see vulnerable JavaScript libraries) |
+| EASM-WEB-016 | Page loads a script from a malicious domain | `malicious-script` | Active: connects to the organisation's own servers | High |
 
-90 rules.
+93 rules.
 
 ## DNS and domain
 
@@ -175,7 +178,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-DNS-007: Name shows an unclaimed service page (subdomain takeover)
 
 * **Finding type:** `subdomain-takeover`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A name's CNAME points at a service listed as claimable by can-i-take-over-xyz, and its home page shows that service's 'nothing here' text.
 * **Severity:** High
 * **Evidence:** Active check: the home page matched a can-i-take-over-xyz fingerprint for the service the CNAME points at
@@ -205,7 +208,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-DNS-010: Nameserver allows a full zone transfer (AXFR)
 
 * **Finding type:** `dns-zone-transfer`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: one of the domain's nameservers, on the domain's own networks, answers a zone transfer (AXFR over TCP) with records.
 * **Severity:** High
 * **Evidence:** Active check: a zone-transfer request to the domain's own nameservers
@@ -215,7 +218,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-DNS-011: DNS server resolves names for anyone
 
 * **Finding type:** `dns-open-resolver`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: an address of the organisation whose port 53 is reported open answers a recursive question for example.com with an answer and the RA flag, without being authoritative.
 * **Severity:** Medium
 * **Evidence:** Active check: one recursive question for example.com to an address with port 53 open
@@ -241,6 +244,16 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Evidence:** DNS: randomly generated names under the domain were looked up
 * **Why it matters:** Every name under the domain resolves, even ones that were never created. Forgotten names never stop resolving, so dangling records are hidden, mistyped or invented links reach your server, and asset counts are inflated.
 * **What to do:** Remove the wildcard record unless a service needs it. If it is needed, make sure the server it points at answers unknown names with an error rather than content.
+
+### EASM-DNS-014: Your addresses are announced by a network that is not allowed to
+
+* **Finding type:** `route-invalid`
+* **Collection:** Passive: routing data (RIPEstat)
+* **Triggered when:** The block of addresses a name points into is announced by a network that the block's RPKI record (ROA) does not allow (invalid_asn), or in a smaller piece than it allows (invalid_length). A block without a record is not reported. Each block is asked once a day, at most 40 new ones per scan.
+* **Severity:** High when a network announces addresses whose owner allows only other networks to; Medium when only the size of the block is wrong
+* **Evidence:** Team Cymru (who announces the block) and RIPEstat (what its owner allows, RPKI)
+* **Why it matters:** Either another network is hijacking the route, and can then read or answer traffic meant for you, or the block's owner changed provider and forgot to update the record. In both cases networks that check, which include most large ones, drop the route, so some visitors cannot reach you.
+* **What to do:** Ask whoever provides the addresses (your hosting provider, or your own network team) whether the announcing network is right. If it is, have the block's owner correct its ROA at the regional registry. If it is not, treat it as a hijack: ask your provider to contact the announcing network and its upstreams.
 
 ## Email authentication
 
@@ -407,7 +420,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-MAIL-017: MTA-STS policy is published but unusable
 
 * **Finding type:** `email-auth/mta-sts-broken`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With active checks on and a v=STSv1 record published: mta-sts.<domain> does not exist, its HTTPS certificate is not valid, /.well-known/mta-sts.txt does not answer 200, or the file lacks version: STSv1, a valid mode, max_age, or (unless mode is none) an mx: line.
 * **Severity:** Medium
 * **Evidence:** Active check: the policy file at https://mta-sts.<domain>/.well-known/mta-sts.txt, fetched the way a sending mail server does (valid certificate required)
@@ -418,7 +431,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `email-auth/dnsbl-listed`
 * **Collection:** Passive: DNS
-* **Triggered when:** With spam blocklists switched on (off by default): an IPv4 address of the domain's mail servers, SPF entries, domain or www is listed on a blocklist (see spam blocklists): the lookup returns 127.0.0.x.
+* **Triggered when:** With spam blocklists switched on: an IPv4 address of the domain's mail servers, SPF entries, domain or www is listed on a blocklist (see spam blocklists): the lookup returns 127.0.0.x.
 * **Severity:** High when a mail address (an MX server or a single SPF ip4: entry) is listed, Medium when only the domain's or www's web address is
 * **Evidence:** DNS blocklist lookups (SpamCop, PSBL) for the addresses of your mail servers, SPF entries, domain and www
 * **Why it matters:** Mail from a listed address is rejected or filed as spam by many receivers. A listing usually means the address sent spam, often because the server or an account on it was compromised.
@@ -489,7 +502,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-001: TLS certificate has expired
 
 * **Finding type:** `tls-expired`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate presented on an HTTPS port has expired.
 * **Severity:** High
 * **Evidence:** Active check: a TLS handshake with the server
@@ -499,7 +512,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-002: TLS certificate expires soon
 
 * **Finding type:** `tls-expiring`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate expires within 30 days.
 * **Severity:** High within 7 days, Medium within 30
 * **Evidence:** Active check: a TLS handshake with the server
@@ -509,7 +522,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-003: TLS certificate does not match the host name
 
 * **Finding type:** `tls-hostname`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate does not cover the host name it was served for.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake with the server
@@ -519,7 +532,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-004: TLS certificate is not trusted
 
 * **Finding type:** `tls-untrusted`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate is self-signed, from an untrusted authority, has an incomplete chain, or is not yet valid.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake with the server
@@ -529,7 +542,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-005: Server still accepts TLS 1.0 / 1.1
 
 * **Finding type:** `tls-legacy`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A handshake offering only TLS 1.0 or only TLS 1.1 succeeds.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake with the server offering old protocol versions
@@ -539,7 +552,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-006: TLS certificate uses a weak key
 
 * **Finding type:** `tls-weak-key`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate key is RSA under 2048 bits or ECDSA under 256 bits.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake with the server
@@ -549,7 +562,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-007: TLS certificate is signed with SHA-1 or MD5
 
 * **Finding type:** `tls-weak-signature`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The certificate is signed with SHA-1, MD5 or MD2.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake with the server
@@ -559,7 +572,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-008: HTTPS site does not send HSTS
 
 * **Finding type:** `hsts-missing`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** An HTTPS site with a valid certificate answers 2xx without a Strict-Transport-Security header.
 * **Severity:** Low
 * **Evidence:** Active check: the response headers of the HTTPS site
@@ -569,7 +582,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-009: HTTP does not redirect to HTTPS
 
 * **Finding type:** `no-https-redirect`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** Port 80 answers with content instead of redirecting to https://, while the same host serves HTTPS.
 * **Severity:** Low
 * **Evidence:** Active check: a request to port 80 compared with port 443
@@ -579,7 +592,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-010: Server agrees to weak TLS cipher suites
 
 * **Finding type:** `tls-weak-cipher`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: a TLS 1.2 ClientHello offering only weak suites (see weak cipher suites) is answered with a ServerHello choosing one of them. Up to four are named.
 * **Severity:** Medium
 * **Evidence:** Active check: a TLS handshake offering only weak suites (NULL, export, RC4, DES, 3DES, anonymous)
@@ -589,7 +602,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-011: Default certificate reveals internal host names
 
 * **Finding type:** `tls-sni-hostname-leak`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** An address serving HTTPS on 443, asked without SNI, shows a certificate naming an internal-looking host (a single label, or a top-level domain that is not public, such as corp, local, lan or internal) or a name under the domain that the scan has not seen.
 * **Severity:** Low
 * **Evidence:** Active check: a TLS handshake with the address without a host name (no SNI)
@@ -619,7 +632,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-TLS-014: Mail server encryption is missing, out of date or its certificate fails
 
 * **Finding type:** `mail-server-tls`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A mail server named in the domain's MX records, on the organisation's own addresses, does not offer STARTTLS on port 25, offers only encryption older than TLS 1.2, or presents a certificate that is expired, untrusted or for another name. No message is offered. Nothing is reported when port 25 cannot be reached.
 * **Severity:** Medium without STARTTLS, or with a failing certificate when the domain publishes MTA-STS; otherwise Low (also for encryption older than TLS 1.2)
 * **Evidence:** Active check: a STARTTLS handshake on port 25 of your own mail servers
@@ -631,7 +644,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-001: Login portal or admin console is public
 
 * **Finding type:** `login-portal`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The home page, or a product's well-known sign-in page, is recognised as one of the login portals listed below.
 * **Severity:** Per product (see login portals): High for infrastructure consoles, Medium for remote-access gateways, webmail/SSO and monitoring or collaboration tools, Low for website sign-ins
 * **Evidence:** Active check: the site's home page, and well-known sign-in pages, recognised by the product's own wording
@@ -641,7 +654,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-002: Sensitive file or page is publicly readable
 
 * **Finding type:** `exposed-path`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A well-known sensitive file or page answers 200 and its content passes the file's own test (and is not the site's catch-all page).
 * **Severity:** Per file: High, Medium or Low (see sensitive files)
 * **Evidence:** Active check: a request for a well-known path, confirmed by its content
@@ -651,7 +664,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-003: Default web server page is public
 
 * **Finding type:** `default-page`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The home page answers 200 with a web server's default page (see default pages).
 * **Severity:** Low
 * **Evidence:** Active check: the page served at the root of the site
@@ -661,7 +674,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-004: No security.txt on the main site
 
 * **Finding type:** `no-security-txt`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The domain or www over HTTPS has no /.well-known/security.txt with a Contact: line.
 * **Severity:** Low
 * **Evidence:** Active check: a request for /.well-known/security.txt on the domain and www (HTTPS)
@@ -671,7 +684,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-005: Web server directory listing is enabled
 
 * **Finding type:** `directory-listing`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The home page is a web server's directory listing ("Index of /").
 * **Severity:** High when the listing links to archives, dumps or backups (.zip, .tar, .sql, .bak, .dump, .db and similar), otherwise Medium
 * **Evidence:** Active check: the home page is an automatic folder index ("Index of /")
@@ -681,7 +694,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-006: API documentation or GraphQL schema is public
 
 * **Finding type:** `exposed-api-schema`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With sensitive-path checks on: an OpenAPI/Swagger description or Swagger UI answers 200 (see API schema paths), or a read-only GraphQL introspection query to /graphql or /api/graphql returns the schema's types.
 * **Severity:** Medium for Swagger UI and GraphQL introspection, Low for an API description file; Low on hosts named like developer or test systems (dev, test, staging, qa, uat, sandbox, docs)
 * **Evidence:** Active check: well-known API description and Swagger UI paths, and a read-only GraphQL introspection query
@@ -691,7 +704,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-007: CORS trusts any web site, with the visitor's cookies
 
 * **Finding type:** `cors-credential-leak`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A request to / with Origin: https://easm-cors-check-<random>.example is answered with that exact origin in Access-Control-Allow-Origin and Access-Control-Allow-Credentials: true.
 * **Severity:** High
 * **Evidence:** Active check: a request with a made-up Origin header, looking at the Access-Control-Allow-* response headers
@@ -701,7 +714,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-008: Application runs in debug mode or announces exact versions
 
 * **Finding type:** `debug-mode-enabled`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** X-Powered-By, X-AspNet-Version, X-AspNetMvc-Version or X-Generator carries a version number; or, with sensitive-path checks on, a made-up path or a debug endpoint shows a debugger or debug error page.
 * **Severity:** Per sign (see debug signs): High for interactive debuggers and environment dumps, Medium for detailed error pages; Low for headers announcing exact versions
 * **Evidence:** Active check: response headers, the error page for a made-up path, and well-known debug endpoints (Laravel Ignition, Symfony profiler)
@@ -711,7 +724,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-009: Page loads a script from a domain anyone can register
 
 * **Finding type:** `second-order-script-takeover`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The home page loads a <script src> from a domain outside the site's own whose registrable domain has no DNS delegation (NXDOMAIN; RDAP tells unregistered from on hold).
 * **Severity:** High
 * **Evidence:** Active check: the <script src> addresses on the home page, then DNS (and RDAP where enabled) for each outside domain
@@ -721,7 +734,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-010: Session cookie without Secure or HttpOnly
 
 * **Finding type:** `insecure-auth-cookie`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The home page sets a cookie whose name looks like a session or sign-in cookie (sess, sid, auth, token, jwt, login, remember, PHPSESSID, JSESSIONID and similar) without HttpOnly, or over HTTPS without Secure.
 * **Severity:** Medium on a page recognised as a login portal (EASM-WEB-001), otherwise Low
 * **Evidence:** Active check: the Set-Cookie headers on the home page
@@ -731,7 +744,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-011: Baseline security headers are missing
 
 * **Finding type:** `missing-security-headers`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** A 2xx HTML home page lacks Content-Security-Policy, X-Frame-Options (or CSP frame-ancestors), or X-Content-Type-Options: nosniff.
 * **Severity:** Medium when a login portal (EASM-WEB-001) can be framed (no X-Frame-Options or CSP frame-ancestors), otherwise Low
 * **Evidence:** Active check: the response headers of the home page
@@ -741,7 +754,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-012: API key or secret in a public web page
 
 * **Finding type:** `secret-in-page`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With sensitive-path checks on: the home page or one of the first five of the site's own scripts contains a token in a format that is secret by itself (see secret formats). Only the token's type, a masked form and a hash are stored.
 * **Severity:** High for private keys and cloud, payment, code-hosting, messaging and AI service keys; Medium for a Slack webhook; Low for a Google API key
 * **Evidence:** Active check: the home page and the first five of the site's own scripts, matched against secret key formats (the value is not stored)
@@ -752,7 +765,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `archived-exposure`
 * **Collection:** Passive: public sources (OSINT)
-* **Triggered when:** With archived-file discovery on (off by default): the Wayback Machine holds a capture (HTTP 200) of a URL on the domain or a subdomain whose path is a configuration or secrets file (.env, .git/config, .htpasswd, private keys, wp-config.php backups...), a database dump or backup (.sql, .bak, .dump...), a log file, an admin or diagnostic page (phpMyAdmin, server-status, Spring actuator...), a compressed archive, a spreadsheet or data export, or a document. One finding per host and kind, quoting the newest five URLs.
+* **Triggered when:** With archived-file discovery on: the Wayback Machine holds a capture (HTTP 200) of a URL on the domain or a subdomain whose path is a configuration or secrets file (.env, .git/config, .htpasswd, private keys, wp-config.php backups...), a database dump or backup (.sql, .bak, .dump...), a log file, an admin or diagnostic page (phpMyAdmin, server-status, Spring actuator...), a compressed archive, a spreadsheet or data export, or a document. One finding per host and kind, quoting the newest five URLs.
 * **Severity:** Medium for configuration or secrets files and database dumps or backups; Low for log files, admin or diagnostic pages, compressed archives and spreadsheets; Info for documents
 * **Evidence:** Wayback Machine (web.archive.org)
 * **Why it matters:** The public web archive kept copies of files from your hosts that often hold secrets or personal data: configuration and .env files, database dumps, backups, logs, admin pages, spreadsheets or documents. Anyone can download the archived copy, even after the file was removed from your site, and attackers search the archive for exactly these.
@@ -761,7 +774,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-014: Web server runs software that is no longer supported
 
 * **Finding type:** `outdated-software`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** The Server or X-Powered-By header names a version of PHP, Microsoft IIS, Apache or OpenSSL whose vendor support has ended (see unsupported server software). PHP and OpenSSL are skipped when the headers show a Linux distribution's build, because the distribution may still be fixing them.
 * **Severity:** Medium
 * **Evidence:** Active check: the Server and X-Powered-By response headers
@@ -771,19 +784,29 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-WEB-015: Web page uses a JavaScript library with a known hole
 
 * **Finding type:** `vulnerable-js-library`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
-* **Triggered when:** The home page loads a listed library in a version with a published security hole. The version comes from the script's address, or from the banner in up to five of the site's own scripts (read when the storage or sensitive-path checks are on). Scripts on other hosts are judged by address only.
+* **Collection:** Active: connects to the organisation's own servers
+* **Triggered when:** The home page loads a library in a version with a published security hole, by the built-in list or by the rules of the Retire.js project. The version comes from the script's address, or from the banner in up to five of the site's own scripts (read when the storage or sensitive-path checks are on). Scripts on other hosts are judged by address only.
 * **Severity:** Medium or Low, by the hole (see vulnerable JavaScript libraries)
-* **Evidence:** Active check: script addresses on the home page and the banners in the site's own scripts
+* **Evidence:** Active check: script addresses on the home page and the banners in the site's own scripts, compared with a built-in list and Retire.js
 * **Why it matters:** Attackers look for pages with these versions. Where the page passes visitor input to the affected function, they can run their own script in a visitor's browser, steal the session or change what the page shows.
 * **What to do:** Update the library, or the theme or plugin that brings it, to the version named or later, and test the page. If your supplier has patched the old version, accept the risk with that reason.
+
+### EASM-WEB-016: Page loads a script from a malicious domain
+
+* **Finding type:** `malicious-script`
+* **Collection:** Active: connects to the organisation's own servers
+* **Triggered when:** The home page loads a <script src> from a host used in the 2024 polyfill.io attack (polyfill.io, bootcdn.net, bootcss.com, staticfile.net, staticfile.org and the operator's other domains), or from a domain on the HaGeZi threat list. The list is not used once it is older than three days.
+* **Severity:** High
+* **Evidence:** Active check: script addresses on the home page, compared with the domains of known script attacks and with HaGeZi Threat Intelligence Feeds
+* **Why it matters:** A script runs with full rights on your page. Whoever controls that domain can read what visitors type, take over their sessions, send them to other sites or show them false content. In the polyfill.io attack, more than 100,000 sites did this to their visitors without knowing.
+* **What to do:** Remove the script now. If you still need what it did, host the file yourself or take it from the library's own source, and add an integrity attribute (Subresource Integrity) to scripts from other hosts. Then check what the script did while it was there, and limit script hosts with a Content-Security-Policy.
 
 ## Cloud and storage
 
 ### EASM-CLOUD-001: Cloud storage bucket can be listed by anyone
 
 * **Finding type:** `bucket-public`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With storage checks on: a bucket or container that a name points at, or that the home page or the site's own scripts link to, lists its contents to anyone. Checked on Amazon S3, Google Cloud Storage, DigitalOcean Spaces, Alibaba Cloud OSS, Azure Blob Storage (containers) and Firebase Storage.
 * **Severity:** High; Medium for a bucket the site only links to whose name does not carry the domain's name (it may be a supplier's)
 * **Evidence:** Active check: an unauthenticated request to the storage provider
@@ -793,7 +816,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-CLOUD-002: Name points to a storage bucket that does not exist
 
 * **Finding type:** `bucket-takeover`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With storage checks on: a name points at, or the site loads files from, an Amazon S3, Google Cloud Storage, DigitalOcean Spaces or Alibaba Cloud OSS bucket that does not exist (NoSuchBucket). Bucket names on these are first come, first served.
 * **Severity:** High
 * **Evidence:** Active check: an unauthenticated request to the storage provider
@@ -813,7 +836,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-CLOUD-006: Cloud load balancer has no healthy backend
 
 * **Finding type:** `orphaned-load-balancer`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: a name that is, or is an alias for, a cloud load balancer or traffic manager (see cloud endpoints) answers HTTP 502, 503 or 504.
 * **Severity:** Medium
 * **Evidence:** Active check: the web service behind a name pointing at a cloud load balancer or traffic manager
@@ -823,7 +846,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-CLOUD-007: Serverless function or API endpoint answers without authentication
 
 * **Finding type:** `exposed-function-url`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: a name that is, or is an alias for, a serverless function URL or API endpoint (see cloud endpoints) answers 200 with JSON that is not an error, without any credentials.
 * **Severity:** High when the JSON answer carries data (two or more fields or items), otherwise Medium
 * **Evidence:** Active check: the home page of a name that is a Lambda function URL, API Gateway, Cloud Run or Cloud Functions endpoint
@@ -833,7 +856,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-CLOUD-008: Firebase database can be read by anyone
 
 * **Finding type:** `firebase-public`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With storage checks on: a Firebase Realtime Database that the home page or the site's own scripts name answers a read of its top-level keys (/.json?shallow=true) without signing in.
 * **Severity:** High; Medium when the database is empty
 * **Evidence:** Active check: an unauthenticated, read-only request for the top-level keys of a Firebase Realtime Database the site names
@@ -856,9 +879,9 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `known-vuln`
 * **Collection:** Third-party intelligence (needs a second source to be trusted)
-* **Triggered when:** Shodan lists CVEs for the software versions seen on an address. CVEs in CISA KEV come first, then the highest FIRST EPSS scores. Shodan data alone leaves the finding unconfirmed (not counted or alerted): with active checks on, it is trusted when the agent's own web check sees the server announce the same product at the same version (Server or X-Powered-By header), or when an analyst confirms it.
-* **Severity:** High with any CVE in CISA KEV, an EPSS of 50% or more, or 10 or more CVEs; otherwise Medium
-* **Evidence:** Exposure intelligence (CVE list from Shodan InternetDB / Shodan), ranked by CISA KEV and FIRST EPSS
+* **Triggered when:** Shodan lists CVEs for the software versions seen on an address. CVEs in CISA KEV come first, then those with a Metasploit exploit that works over the network, then the highest FIRST EPSS scores. The finding also says how many of them public Nuclei templates test for. Shodan data alone leaves the finding unconfirmed (not counted or alerted): with active checks on, it is trusted when the agent's own web check sees the server announce the same product at the same version (Server or X-Powered-By header), or when an analyst confirms it.
+* **Severity:** High with any CVE in CISA KEV, an EPSS of 50% or more, a Metasploit exploit rated Great or Excellent, or 10 or more CVEs; otherwise Medium
+* **Evidence:** Exposure intelligence (CVE list from Shodan InternetDB / Shodan), ranked by CISA KEV, public exploits (Metasploit) and FIRST EPSS
 * **Why it matters:** The service banners on this address match software versions with published vulnerabilities. Matches are inferred from banners, so some may not apply (for example if fixes were back-ported), but each is worth verifying.
 * **What to do:** Check each CVE against the software actually running, apply vendor patches or upgrade, and re-scan. If the service does not need to be public, remove it from the internet.
 
@@ -895,7 +918,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-EXP-006: Database, cache or control API answers without a password
 
 * **Finding type:** `unauthenticated-datastore`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on, for a port exposure data reports open on the organisation's own address: one read-only request (see datastore checks) is answered without credentials.
 * **Severity:** High; Medium for Prometheus, which exposes configuration and metrics rather than data
 * **Evidence:** Active check: one read-only request to a port exposure data reports open (Redis INFO, Memcached stats, Elasticsearch /, MongoDB listDatabases, Docker /version, kubelet /pods, anonymous FTP sign-in)
@@ -905,7 +928,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-EXP-008: Site behind a CDN can be reached directly at its origin
 
 * **Finding type:** `waf-origin-bypass`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks and cloud ranges on: a name whose addresses are all in a CDN's published ranges serves a 2xx home page through the CDN, and one of the organisation's own web addresses, asked for the same name over HTTPS, returns the same status and the same page (identical, or the same title and a length within 20%).
 * **Severity:** High
 * **Evidence:** Active check: the site's home page through the CDN, compared with the same request sent straight to the organisation's own addresses
@@ -915,22 +938,32 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-EXP-009: Device accepts the default SNMP password
 
 * **Finding type:** `snmp-default-creds`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
-* **Triggered when:** With the separate SNMP switch on (off by default): an SNMPv2c GET of sysDescr.0 to UDP 161 with the community public or private is answered.
+* **Collection:** Active: connects to the organisation's own servers
+* **Triggered when:** With the separate SNMP switch on, on addresses outside shared CDN networks: an SNMPv2c GET of sysDescr.0 to UDP 161 with the community public or private is answered.
 * **Severity:** High
-* **Evidence:** Active check (separate switch, off by default): one SNMP read of the device description with the community public, then private
+* **Evidence:** Active check (separate switch): one SNMP read of the device description with the community public, then private
 * **Why it matters:** SNMP with a default community lets anyone read the device's configuration, interfaces and routing, and with private often change them. Network devices exposed like this are a favourite first step for attackers.
 * **What to do:** Turn SNMP off on internet-facing interfaces, or use SNMPv3 with authentication and encryption, and change the communities on every device.
 
 ### EASM-EXP-010: NTLM sign-in reveals internal Windows details
 
 * **Finding type:** `ntlm-info-leak`
-* **Collection:** Active: connects to the organisation's own servers (opt-in)
+* **Collection:** Active: connects to the organisation's own servers
 * **Triggered when:** With network-service checks on: a web service answers an NTLM NEGOTIATE (on / and, for Microsoft-looking hosts, the usual Exchange, AD FS and certificate-services paths) with a challenge that names the Active Directory domain, computer or Windows build.
 * **Severity:** Low
 * **Evidence:** Active check: an NTLM sign-in offer (NEGOTIATE) to the web service, reading the server's challenge
 * **Why it matters:** The challenge names the internal Active Directory domain, the server's computer name and its Windows build. That helps an attacker aim password spraying and pick exploits, and confirms an internal Windows server is reachable.
 * **What to do:** Prefer modern sign-in (Kerberos behind a gateway, or SAML/OIDC) on internet-facing services, and keep Windows servers patched. Where NTLM must stay, accept the risk with a note.
+
+### EASM-EXP-011: AI service is open to anyone
+
+* **Finding type:** `exposed-ai-service`
+* **Collection:** Active: connects to the organisation's own servers
+* **Triggered when:** With network-service checks on: a web service answers one read-only request that is typical of an AI model server, notebook, cluster dashboard or vector database, without asking for a sign-in. Besides 80 and 443, only ports that exposure data already reports open are asked.
+* **Severity:** Per service (see AI services): High when anyone can use it, change it or run code; Medium when only its details were seen
+* **Evidence:** Active check: one read-only request typical of the product; nothing is sent to a model
+* **Why it matters:** Model servers, notebooks and vector databases are often installed without a sign-in. Attackers look for them to use the models at your cost, to read the documents and prompts behind them, or, with notebooks and cluster dashboards, to run code on the server.
+* **What to do:** Take it off the internet: listen on 127.0.0.1 or a private network, and reach it through a VPN or a proxy that asks for a sign-in. Switch on the product's own authentication where it has one, update it, and check its logs for use you do not recognise.
 
 ## Threat lists and ransomware
 
@@ -938,9 +971,9 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 
 * **Finding type:** `listed-malicious`
 * **Collection:** Passive: public sources (OSINT)
-* **Triggered when:** A public address one of the domain's names points at is a botnet control server on Feodo Tracker, or lies in a network on the Spamhaus DROP list; or (off by default) OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages.
-* **Severity:** High
-* **Evidence:** Threat lists downloaded and matched on this machine: Feodo Tracker (botnet control servers), Spamhaus DROP (criminal networks) and OpenPhish (phishing pages)
+* **Triggered when:** A public address one of the domain's names points at is a botnet control server on Feodo Tracker, lies in a network on the Spamhaus DROP lists, or is announced by a network operator on Spamhaus ASN-DROP; or the domain, one of its names or the target of an alias is on the HaGeZi threat list of malware, phishing and scam domains; or (off by default) C2IntelFeeds lists the address as a Cobalt Strike server, or OpenPhish lists a phishing page on the domain or a name under it. Lists older than three days are not used. Closed when a current list no longer names the address, or no name points at it; a phishing listing stays until the name is gone or someone closes it, because that feed holds only the newest pages.
+* **Severity:** High; Medium when your own name is on the HaGeZi list, which collects many sources
+* **Evidence:** Threat lists downloaded and matched on this machine: Feodo Tracker and C2IntelFeeds (control servers), Spamhaus DROP and ASN-DROP (criminal networks), HaGeZi Threat Intelligence Feeds (malware, phishing and scam domains) and OpenPhish (phishing pages)
 * **Why it matters:** These lists hold confirmed abuse. Either a server of yours was broken into and is used to control malware or host phishing, or one of your names points at an address that criminals now use. Visitors may be attacked under your name, and other organisations block listed addresses.
 * **What to do:** Find out who runs the address. If it is your server, treat it as compromised: isolate it, keep its disk and logs, and rebuild it. If it is not, remove the DNS record that points there. For a phishing page, take it down and look for how it was put there. Then ask the list to remove the entry.
 
@@ -954,7 +987,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 * **Why it matters:** Ransomware groups list organisations they say they stole data from, usually days before publishing it. A real claim means someone had access to your network, and that customers, regulators and journalists may contact you soon.
 * **What to do:** First check that the post is about your organisation and not one with a similar name. If it may be real, start your incident response: look for signs of intrusion and large outgoing transfers, preserve logs, and involve your legal, data-protection and insurance contacts. Do not contact the group or download the data yourself. If it is not about you, accept the risk with a note.
 
-## Threat intelligence (off by default)
+## Threat intelligence
 
 ### EASM-BRAND-001: A look-alike of your domain is registered
 
@@ -989,10 +1022,10 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-BRAND-004: Look-alike site copies yours
 
 * **Finding type:** `phishing-clone`
-* **Collection:** Active: visits look-alike sites (separate switch, off by default)
+* **Collection:** Active: visits look-alike sites (separate switch)
 * **Triggered when:** For each reported look-alike with a web address: its home page and /favicon.ico (HTTPS, then HTTP) are compared with those of the domain or www.
 * **Severity:** High when the look-alike serves the same favicon (Shodan's MurmurHash3 hash) or a password field on a page with your title or name, Medium when only the page title matches
-* **Evidence:** A visit to the look-alike's home page and icon, compared with your own site (optional, off by default)
+* **Evidence:** A visit to the look-alike's home page and icon, compared with your own site (optional)
 * **Why it matters:** A domain that resembles yours serves your site icon, your page title, or a sign-in form under your name. That is the shape of a phishing site aimed at your staff or customers.
 * **What to do:** Collect evidence (screenshots, the crt.sh entry), report the site to the registrar, the hosting provider and services such as Google Safe Browsing, block it in your filters, and warn the people it targets.
 
@@ -1009,7 +1042,7 @@ This is every check the EASM Agent runs against a monitored domain: the finding 
 ### EASM-BRAND-006: Internal package name could be published by anyone
 
 * **Finding type:** `dependency-confusion`
-* **Collection:** Active: the organisation's own web services, then npm and PyPI (separate switch, off by default)
+* **Collection:** Active: the organisation's own web services, then npm and PyPI (separate switch)
 * **Triggered when:** With active checks on: a package name found in the source maps of a site's own scripts (node_modules/...), its /package.json dependencies or its /requirements.txt does not exist on the public registry (npm or PyPI answers 404).
 * **Severity:** High when the name does not exist on npm or PyPI; Medium for a scoped npm name (@scope/name), which is only claimable if the scope is not registered
 * **Evidence:** Package names revealed by your own web services (source maps, package.json, requirements.txt), checked against npm and PyPI
@@ -1036,9 +1069,9 @@ Every external source the agent can use, whether it needs a key, what it is sent
 | CertSpotter | Subdomain discovery (Certificate Transparency) | None (100 requests/hour) | The domain name | On | Inventory; a scan counts as complete when crt.sh or CertSpotter answered |
 | HackerTarget | Subdomain discovery | None (about 50 requests/day) | The domain name | On | Inventory |
 | urlscan.io | Subdomain discovery (public scans) | None | The domain name | On | Inventory |
-| Wayback Machine | Subdomain discovery (archived URLs) | None | The domain name | Off (slow) | Inventory |
+| Wayback Machine | Subdomain discovery (archived URLs) | None | The domain name | On | Inventory |
 | ip.thc.org | Subdomain discovery (passive DNS, certificates, scans) | None (up to 10 paced requests per domain) | The domain name | On | Inventory |
-| Wayback Machine (archived files) | Web exposure: files from your hosts kept in the public archive | None | The domain name | Off | WEB-013 |
+| Wayback Machine (archived files) | Web exposure: files from your hosts kept in the public archive | None | The domain name | On | WEB-013 |
 | AlienVault OTX | Subdomain discovery (passive DNS) | Free key | The domain name | Off until a key is saved | Inventory |
 | Anubis (jonlu.ca) | Subdomain discovery | None | The domain name | Off (blocks automated clients) | Inventory |
 | Shodan DNS | Subdomain discovery | Shodan key (1 query credit per scan) | The domain name | Off | Inventory |
@@ -1047,6 +1080,7 @@ Every external source the agent can use, whether it needs a key, what it is sent
 | DNS-over-HTTPS (Google, Cloudflare) | DNS fallback when port 53 is blocked | None | Host names | On | All DNS and email rules |
 | Team Cymru | IP to network owner (DNS) | None | IP addresses | On | DNS-003 |
 | RIPEstat | IP to network owner (fallback) | None | IP addresses | On | DNS-003 |
+| RIPEstat (RPKI) | Whether the right network announces your addresses | None | Network blocks and their network number | On | DNS-014 |
 | Cloud and CDN IP ranges (AWS, Google Cloud, Cloudflare, Fastly, Oracle Cloud, GitHub) | Reference download | None | Nothing (plain downloads) | On | EXP-001 skips CDN edges; findings name the hosting provider |
 | RDAP (rdap.org) | Registration data | None | The domain name | On | DNS-006 |
 | crt.sh brand watch | Look-alikes: certificates for new domains containing a brand word | None | The brand words (each domain's own name, plus any configured) | On when the look-alike check is on | BRAND-001, BRAND-005 |
@@ -1060,10 +1094,16 @@ Every external source the agent can use, whether it needs a key, what it is sent
 | FIRST EPSS | Vulnerability intelligence | None | CVE identifiers | On | EXP-002 severity and ordering |
 | Feodo Tracker (abuse.ch) | Threat list: botnet control servers (download) | None | Nothing (plain download) | On | THREAT-001 |
 | Spamhaus DROP | Threat list: criminal networks (download) | None | Nothing (plain download) | On | THREAT-001 |
+| Spamhaus DROP (IPv6) and ASN-DROP | Threat list: criminal IPv6 networks and network operators (downloads) | None | Nothing (plain downloads) | On | THREAT-001 |
+| HaGeZi Threat Intelligence Feeds (mini) | Threat list: malware, phishing and scam domains (download) | None | Nothing (plain download) | On | THREAT-001, WEB-016 |
+| C2IntelFeeds | Threat list: Cobalt Strike control servers (download) | None | Nothing (plain download) | Off (non-commercial use only) | THREAT-001 |
+| Metasploit module list | Vulnerability intelligence: ready-made exploits (download) | None | Nothing (plain download) | On | EXP-002 severity and ordering |
+| Nuclei CVE list | Vulnerability intelligence: what public scanners test for (download) | None | Nothing (plain download) | On | EXP-002 |
+| Retire.js | Rules: JavaScript libraries with published holes (download) | None | Nothing (plain download) | On (with active checks) | WEB-015 |
 | IPsum | Threat list: addresses on three or more blacklists (download) | None | Nothing (plain download) | On | EXP-003 (an independent second source to Shodan's tags) |
 | RansomLook | Ransomware leak-site posts (download) | None | Nothing (plain download, matched on this machine) | On | THREAT-002 |
 | OpenPhish community feed | Threat list: phishing pages (download) | None | Nothing (plain download) | Off (non-commercial use only) | THREAT-001 |
-| Hudson Rock | Logins stolen by malware | None | The domain name | Off | THREAT-003 |
+| Hudson Rock | Logins stolen by malware | None | The domain name | On | THREAT-003 |
 | can-i-take-over-xyz fingerprints | Takeover intelligence (download) | None | Nothing (plain download) | On | DNS-001, DNS-007 |
 | Have I Been Pwned | Leak monitoring | Paid key, verified domain | The domain name | Off until a key is saved | BRAND-002 |
 | GitHub code search | Leak monitoring | Token | The domain name | Off until a token is saved | BRAND-003 |
@@ -1161,6 +1201,15 @@ Each path is reported only when it answers 200 and its content passes the file's
 | `/storage/logs/laravel.log` | Medium | the Laravel application log is public and shows errors, queries and sometimes passwords |
 | `/adminer.php` | Medium | the Adminer database tool is public, so anyone can try to sign in to the database |
 | `/actuator` | High | a Spring Boot management index offers a dump of the application's memory (heapdump), which holds passwords and session data |
+| `/metrics` | Low | the application's internal metrics (Prometheus) are public and show its parts, versions and load |
+| `/.mcp.json` | Medium | the settings of an AI coding assistant are readable; they name internal tools and often hold API keys |
+| `/.cursor/mcp.json` | Medium | the settings of an AI coding assistant are readable; they name internal tools and often hold API keys |
+| `/.env.dev` | High | an environment file with settings and likely passwords or keys is readable |
+| `/.env.prod` | High | an environment file with settings and likely passwords or keys is readable |
+| `/serviceAccountKey.json` | High | a Google Cloud service account key is readable |
+| `/credentials.json` | High | a Google Cloud service account key is readable |
+| `/config/database.yml` | High | the Ruby on Rails database settings, often with the password, are readable |
+| `/wp-json/wp/v2/users` | Low | WordPress lists its authors' sign-in names, which helps attackers guess passwords |
 | `/info.php` | Medium | a PHP information page is public and shows the server's configuration |
 | `/server-info` | Medium | the Apache server-information page is public and shows modules and configuration |
 | `/elmah.axd` | Medium | the ASP.NET error log is public and shows stack traces, and sometimes cookies and request data |
@@ -1224,6 +1273,24 @@ Reported from the day after the date.
 | TinyMCE | before 5.11.0 | medium | CVE-2024-38356: cross-site scripting |
 | TinyMCE | 6.0.0 up to, not including, 6.8.4 | medium | CVE-2024-38356: cross-site scripting |
 | TinyMCE | 7.0.0 up to, not including, 7.2.0 | medium | CVE-2024-38356: cross-site scripting |
+
+With `retirejs_enabled` on, the rules of the [Retire.js](https://retirejs.github.io/retire.js/) project add about 70 more libraries and more recent holes. They are downloaded weekly; a hole it rates High or Critical is Medium here, others Low.
+
+### AI services (EASM-EXP-011)
+
+One GET each. Nothing is sent to a model.
+
+| Path | Service | Severity |
+|---|---|---|
+| `/api/tags` | Ollama | High |
+| `/v1/models` | an OpenAI-compatible model server (such as vLLM, LM Studio or LocalAI) | High |
+| `/api/contents` | Jupyter without a password | High |
+| `/api/version` | a Ray cluster dashboard | High |
+| `/system_stats` | ComfyUI | High |
+| `/ajax-api/2.0/mlflow/experiments/search?max_results=1` | an MLflow tracking server | High |
+| `/collections` | a Qdrant vector database | High |
+| `/v1/meta` | a Weaviate vector database | Medium |
+| `/api/v2/heartbeat` | a Chroma vector database | Medium |
 
 ### API schema paths (EASM-WEB-006)
 
@@ -1325,6 +1392,30 @@ Only formats that are secret by themselves are matched. The finding keeps the ty
 | a SendGrid API key | High |
 | an OpenAI API key | High |
 | an Anthropic API key | High |
+| a GitLab access token | High |
+| an npm access token | High |
+| a PyPI upload token | High |
+| a Docker Hub access token | High |
+| a Hugging Face token | High |
+| a Groq API key | High |
+| an xAI API key | High |
+| a Perplexity API key | High |
+| an Amazon Bedrock API key | High |
+| a DigitalOcean token | High |
+| a Databricks token | High |
+| a HashiCorp Vault token | High |
+| a Shopify access token | High |
+| a Grafana service account token | High |
+| an Atlassian API token | High |
+| a Postman API key | High |
+| a Notion token | High |
+| a Linear API key | High |
+| a Sentry user token | High |
+| a RubyGems API key | High |
+| a 1Password service account token | High |
+| an Azure Storage account key | High |
+| a Discord webhook address | Medium |
+| a Microsoft Teams webhook address | Medium |
 | a Google API key (check that it is restricted to your sites and the APIs you use) | Low |
 
 ### Cloud storage checked (EASM-CLOUD-001, EASM-CLOUD-002, EASM-CLOUD-008)
@@ -1411,11 +1502,14 @@ Other open ports are recorded in the inventory but are not findings.
 | 5984 | CouchDB | High |
 | 5985 | WinRM (HTTP) | Medium |
 | 5986 | WinRM (HTTPS) | Medium |
+| 6333 | Qdrant (AI vector database) | Medium |
 | 6379 | Redis | High |
 | 6443 | Kubernetes API server | Medium |
 | 7001 | Oracle WebLogic | Medium |
 | 8009 | Apache JServ (AJP) | Medium |
 | 8086 | InfluxDB | Medium |
+| 8188 | ComfyUI (AI images) | Medium |
+| 8265 | Ray dashboard (AI cluster) | High |
 | 8291 | MikroTik Winbox | Medium |
 | 9042 | Cassandra | Medium |
 | 9100 | Printer (JetDirect) | Medium |
@@ -1423,6 +1517,8 @@ Other open ports are recorded in the inventory but are not findings.
 | 9300 | Elasticsearch transport | Medium |
 | 10250 | Kubernetes kubelet API | High |
 | 11211 | Memcached | High |
+| 11434 | Ollama (AI models) | High |
+| 19530 | Milvus (AI vector database) | Medium |
 | 20000 | DNP3 (industrial control) | High |
 | 27017 | MongoDB | High |
 | 44818 | EtherNet/IP (industrial control) | High |

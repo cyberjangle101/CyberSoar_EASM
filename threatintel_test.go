@@ -6,17 +6,19 @@ import (
 )
 
 // Threat-intelligence checks (look-alikes, public code, leaked accounts) look outside the
-// organisation's own attack surface, so they are off by default and grouped apart in Settings.
+// organisation's own attack surface, so they are grouped apart in Settings. The ones that need a
+// key stay off until there is one.
 
-func TestThreatIntelOffByDefault(t *testing.T) {
+func TestThreatIntelDefaults(t *testing.T) {
 	d := DefaultSettings()
+	needsKey := map[string]bool{"repo-exposure": true, "leaked-credentials": true}
 	for _, c := range threatIntelChecks {
-		if c.on(d) {
-			t.Errorf("%s must be off by default", c.label)
+		if c.on(d) == needsKey[c.kind] {
+			t.Errorf("%s: on by default is %v", c.label, c.on(d))
 		}
 	}
 	for _, kind := range []string{"lookalike-domain", "repo-exposure", "leaked-credentials"} {
-		if r, ok := ruleIndex[kind]; !ok || r.Category != "Threat intelligence (off by default)" {
+		if r, ok := ruleIndex[kind]; !ok || r.Category != "Threat intelligence" {
 			t.Errorf("%s: rule category %q", kind, r.Category)
 		}
 	}
@@ -35,11 +37,11 @@ func TestSettingsGroupThreatIntel(t *testing.T) {
 	if j := strings.Index(section[1:], `<section`); j > 0 {
 		section = section[:j+1]
 	}
-	for _, field := range []string{`name="lookalike_enabled"`, `name="github_enabled"`, `name="hibp_enabled"`, "off by default"} {
+	for _, field := range []string{`name="lookalike_enabled"`, `name="github_enabled"`, `name="hibp_enabled"`} {
 		if !strings.Contains(section, field) {
 			t.Errorf("Threat intelligence section lacks %s", field)
 		}
-		if field != "off by default" && strings.Count(body, field) != 1 {
+		if strings.Count(body, field) != 1 {
 			t.Errorf("%s appears %d times on the page", field, strings.Count(body, field))
 		}
 	}

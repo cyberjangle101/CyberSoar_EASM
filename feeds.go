@@ -61,6 +61,13 @@ func defaultFeedURLs() feedURLs {
 		feedGitHub:     "https://api.github.com/meta",
 		feedIPsum:      "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
 		feedDROP:       "https://www.spamhaus.org/drop/drop_v4.json",
+		feedDROP6:      "https://www.spamhaus.org/drop/drop_v6.json",
+		feedASNDROP:    "https://www.spamhaus.org/drop/asndrop.json",
+		feedDomains:    "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+		feedC2Intel:    "https://raw.githubusercontent.com/drb-ra/C2IntelFeeds/master/feeds/IPC2s-30day.csv",
+		feedMetasploit: "https://raw.githubusercontent.com/rapid7/metasploit-framework/master/db/modules_metadata_base.json",
+		feedNuclei:     "https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/cves.json",
+		feedRetire:     "https://raw.githubusercontent.com/RetireJS/retire.js/master/repository/jsrepository.json",
 		feedFeodo:      "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
 		feedPhish:      "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
 		feedRansom:     "https://www.ransomlook.io/api/last/" + strconv.Itoa(ransomWindowDays),
@@ -73,12 +80,17 @@ var feedRefresh = map[string]time.Duration{
 	feedAWS: 24 * time.Hour, feedGCP: 24 * time.Hour, feedCloudflare: 7 * 24 * time.Hour,
 	feedFastly: 7 * 24 * time.Hour, feedOracle: 7 * 24 * time.Hour, feedGitHub: 7 * 24 * time.Hour,
 	feedIPsum: 24 * time.Hour, feedDROP: 24 * time.Hour, feedFeodo: 6 * time.Hour, feedPhish: 12 * time.Hour, feedRansom: 12 * time.Hour,
+	feedDROP6: 24 * time.Hour, feedASNDROP: 24 * time.Hour, feedDomains: 24 * time.Hour, feedC2Intel: 24 * time.Hour,
+	feedMetasploit: 7 * 24 * time.Hour, feedNuclei: 7 * 24 * time.Hour, feedRetire: 7 * 24 * time.Hour,
 }
 
 // feedStale is how old the last good copy may get before it is no longer used at all.
 const feedStale = 30 * 24 * time.Hour
 
 const feedMaxBody = 16 << 20
+
+// feedMaxBodies are the feeds that need more room than feedMaxBody.
+var feedMaxBodies = map[string]int64{feedMetasploit: 48 << 20}
 
 // CloudRange is one provider network.
 type CloudRange struct {
@@ -132,6 +144,15 @@ type Feeds struct {
 	feodo  map[string]C2Entry
 	phish  map[string]string
 	claims []RansomClaim
+
+	// threat_more.go and retire.go
+	drop6      []DropNet
+	asnDrop    map[int]ASNDrop
+	domains    []string // sorted
+	c2intel    map[string]string
+	metasploit map[string]ExploitModule
+	nuclei     []string // sorted
+	retire     *jsRules
 
 	nrd nrdCache // the optional newly registered domains feed (brandwatch.go)
 }
@@ -203,11 +224,15 @@ func (f *Feeds) download(ctx context.Context, name string) (json.RawMessage, err
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, feedMaxBody+1))
+	limit := int64(feedMaxBody)
+	if n := feedMaxBodies[name]; n > 0 {
+		limit = n
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(body) > feedMaxBody {
+	if int64(len(body)) > limit {
 		return nil, errors.New("feed larger than expected")
 	}
 	var v any
@@ -222,6 +247,20 @@ func (f *Feeds) download(ctx context.Context, name string) (json.RawMessage, err
 		v, err = parseIPsum(body)
 	case feedDROP:
 		v, err = parseDROP(body)
+	case feedDROP6:
+		v, err = parseDROPMin(body, 5) // far fewer IPv6 networks are listed
+	case feedASNDROP:
+		v, err = parseASNDROP(body)
+	case feedDomains:
+		v, err = parseDomainList(body)
+	case feedC2Intel:
+		v, err = parseC2Intel(body)
+	case feedMetasploit:
+		v, err = parseMetasploit(body)
+	case feedNuclei:
+		v, err = parseNuclei(body)
+	case feedRetire:
+		v, err = parseRetire(body)
 	case feedFeodo:
 		v, err = parseFeodo(body)
 	case feedPhish:
@@ -266,7 +305,7 @@ func (f *Feeds) install(name string, data json.RawMessage, fetched time.Time) er
 			return err
 		}
 		f.takeover = p
-	case feedIPsum, feedDROP, feedFeodo, feedPhish, feedRansom:
+	case feedIPsum, feedDROP, feedFeodo, feedPhish, feedRansom, feedDROP6, feedASNDROP, feedDomains, feedC2Intel, feedMetasploit, feedNuclei, feedRetire:
 		if err := f.installThreat(name, data); err != nil {
 			return err
 		}
@@ -625,7 +664,8 @@ func (s *Scanner) enabledFeeds() []string {
 	for _, x := range []struct {
 		on   bool
 		name string
-	}{{in.IPsum, feedIPsum}, {in.DROP, feedDROP}, {in.Feodo, feedFeodo}, {in.OpenPhish, feedPhish}, {in.Ransomware, feedRansom}} {
+	}{{in.IPsum, feedIPsum}, {in.DROP, feedDROP}, {in.DROP, feedDROP6}, {in.DROP, feedASNDROP}, {in.Feodo, feedFeodo}, {in.OpenPhish, feedPhish}, {in.Ransomware, feedRansom},
+		{in.Domains, feedDomains}, {in.C2Intel, feedC2Intel}, {in.Exploits, feedMetasploit}, {in.Exploits, feedNuclei}, {in.RetireJS && s.cfg.Active.Enabled, feedRetire}} {
 		if x.on {
 			out = append(out, x.name)
 		}

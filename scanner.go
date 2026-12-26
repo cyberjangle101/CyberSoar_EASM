@@ -282,7 +282,7 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 		return ctx.Err()
 	}
 
-	// 4c. Active checks (opt-in): look at the web services themselves
+	// 4c. Active checks (when switched on): look at the web services themselves
 	act := s.gatherActive(ctx, t, hosts, results, wildcard, asns, intel)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -293,7 +293,8 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 
 	// 4d. Wider discovery (optional): look-alikes, related domains, leaked accounts, public code
 	ext := s.gatherExtra(ctx, t, disc, results, wildcard)
-	threats := s.gatherThreats(t, hosts, results, wildcard)
+	threats := s.gatherThreats(t, hosts, results, wildcard, asns)
+	routes := s.checkRoutes(ctx, hosts, results, asns, s.cfg.ASN.Enabled && asnComplete)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -520,6 +521,7 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 	check(s.applyActive(tx, root, act, now, emit, raise))
 	check(s.applyExtra(tx, t, ext, now, emit, raise))
 	s.applyThreats(t, threats, raise)
+	routes.apply(root, raise)
 
 	for _, is := range mail.issues {
 		raise("email:"+is.Host+":"+is.Code, "email-auth", is.Severity, is.Host, is.Detail, "")
@@ -568,16 +570,21 @@ func (s *Scanner) scanTarget(ctx context.Context, t *Target) error {
 			"second-order-script-takeover", "tls-sni-hostname-leak",
 			"unauthenticated-datastore", "dns-open-resolver", "dns-zone-transfer", "snmp-default-creds", "ntlm-info-leak", "tls-weak-cipher",
 			"orphaned-load-balancer", "exposed-function-url", "waf-origin-bypass", "dependency-confusion", "firebase-public", "secret-in-page", "outdated-software",
-			"vulnerable-js-library", "mail-server-tls":
+			"vulnerable-js-library", "mail-server-tls", "malicious-script", "exposed-ai-service":
 			// Only a web check that ran this scan can show these are gone. (Before 1.9.16 the
 			// login-portal, takeover, security.txt, HSTS and weak-certificate findings fell
 			// through to the DNS rule below, so switching active checks off closed them.)
 			reliable = act.reliableFor(f.Key)
+			if f.Kind == "malicious-script" && s.cfg.Intel.Domains && !s.feeds.threatFeedCurrent(feedDomains) {
+				reliable = false // the list that may have raised it is not available
+			}
 			if hr := results[f.Host]; !reliable && act != nil && act.enabled && hr != nil && hr.NX && len(hr.Failed) == 0 {
 				reliable = true // the host no longer exists, so what was wrong with it is gone too
 			}
 		case "lookalike-domain", "leaked-credentials", "repo-exposure", "phishing-clone", "lookalike-tls-issued", "archived-exposure", "infostealer-exposure":
 			reliable = ext.reliableFor(f.Kind, f.Key)
+		case "route-invalid":
+			reliable = routes.reliableFor(f.Key) && failed == 0
 		case "listed-malicious", "ransomware-claim":
 			reliable = threats.reliableFor(f.Kind, f.Key, failed == 0)
 			if hr := results[f.Host]; !reliable && f.Kind == "listed-malicious" && hr != nil && hr.NX && len(hr.Failed) == 0 {

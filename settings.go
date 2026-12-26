@@ -89,7 +89,7 @@ type Settings struct {
 	THCEnabled             bool // names in the ip.thc.org dataset (no key)
 	SubdomainCenterEnabled bool // names from api.subdomain.center (no key)
 	CommonCrawlEnabled     bool // hosts in the Common Crawl web index (no key)
-	RapidDNSEnabled        bool // names from the RapidDNS page (no key; HTML, off by default)
+	RapidDNSEnabled        bool // names from the RapidDNS page (no key; HTML)
 	ThreatMinerEnabled     bool // names from ThreatMiner passive DNS (no key)
 
 	// DNS
@@ -118,7 +118,12 @@ type Settings struct {
 	IPsumEnabled        bool // IPsum blacklist counts (download)
 	RansomwareEnabled   bool // RansomLook leak-site posts (download)
 	OpenPhishEnabled    bool // OpenPhish phishing pages (download; non-commercial terms, off by default)
-	HudsonRockEnabled   bool // Hudson Rock infostealer lookups (sends the domain, off by default)
+	HudsonRockEnabled   bool // Hudson Rock infostealer lookups (sends the domain)
+	BadDomainsEnabled   bool // HaGeZi Threat Intelligence Feeds (download)
+	C2IntelEnabled      bool // C2IntelFeeds Cobalt Strike servers (download; non-commercial terms, off by default)
+	ExploitsEnabled     bool // Metasploit and Nuclei lists of CVEs with a public tool (downloads)
+	RetireJSEnabled     bool // Retire.js rules for vulnerable JavaScript libraries (download)
+	RPKIEnabled         bool // route origin validation through RIPEstat (sends network blocks)
 	ShodanEnabled       bool
 	ShodanDomainLookup  bool
 	CensysEnabled       bool
@@ -128,20 +133,20 @@ type Settings struct {
 	GitHubEnabled       bool // code-repository exposure check
 	EnrichMaxIPs        int
 
-	// Active checks (connect to your own servers; off by default)
+	// Active checks (connect to your own servers)
 	ActiveChecks         bool
 	ActiveForeign        bool // also probe addresses outside the expected ownership
 	LookalikeEnabled     bool // look for registered look-alike domains
 	LookalikeMax         int
-	LookalikeProbe       bool // visit look-alike web sites to compare them with yours (contacts them; off by default)
-	DependencyConfusion  bool // check package names your sites reveal against npm and PyPI (off by default)
-	DNSBLEnabled         bool // look up your mail and web addresses on spam blocklists (off by default)
+	LookalikeProbe       bool // visit look-alike web sites to compare them with yours (contacts them)
+	DependencyConfusion  bool // check package names your sites reveal against npm and PyPI
+	DNSBLEnabled         bool // look up your mail and web addresses on spam blocklists
 	RelatedEnabled       bool // suggest related domains from shared certificates
 	ReverseIPEnabled     bool // suggest domains on the same addresses
 	ActivePaths          bool // look for exposed files such as .git and .env
 	ActiveBuckets        bool // check cloud storage that names point to
 	ActiveServices       bool // check network services: datastores, zone transfer, open resolver, NTLM, TLS ciphers, cloud endpoints
-	ActiveSNMP           bool // try the default SNMP communities public and private (off by default: it is a password guess)
+	ActiveSNMP           bool // try the default SNMP communities public and private (a password guess, so it has its own switch)
 	ActiveMaxHosts       int
 	ActiveTimeoutSeconds int
 	ActiveConcurrency    int
@@ -154,7 +159,7 @@ type Settings struct {
 	LookalikeBrandWords []string // brand words besides each domain's own name
 	NRDFeedURL          string   // a newly registered domains feed the organisation is licensed for
 
-	ArchiveExposureEnabled bool // files from your hosts kept by the Wayback Machine (passive; off by default)
+	ArchiveExposureEnabled bool // files from your hosts kept by the Wayback Machine (passive)
 
 	// SMTP
 	SMTPEnabled            bool
@@ -168,9 +173,59 @@ type Settings struct {
 	SMTPInsecureSkipVerify bool
 }
 
-// DefaultSettings returns the factory defaults used on first run and for fields missing from older saved settings.
+// optionalChecks are the checks that need no key but were off on installations before 1.9.26.
+func (s *Settings) optionalChecks() []*bool {
+	return []*bool{&s.WaybackEnabled, &s.RapidDNSEnabled, &s.HudsonRockEnabled, &s.ActiveChecks, &s.ActiveSNMP, &s.LookalikeEnabled, &s.LookalikeProbe,
+		&s.DependencyConfusion, &s.DNSBLEnabled, &s.ReverseIPEnabled, &s.ArchiveExposureEnabled}
+}
+
+func (s *Settings) setOptionalChecks(on bool) {
+	for _, p := range s.optionalChecks() {
+		*p = on
+	}
+}
+
+// keylessChecks are all the checks that need no key, apart from the ones left off on purpose.
+func (s *Settings) keylessChecks() []*bool {
+	return append(s.optionalChecks(), &s.CrtShEnabled, &s.HackerTargetEnabled, &s.CertSpotterEnabled, &s.URLScanEnabled, &s.THCEnabled,
+		&s.SubdomainCenterEnabled, &s.CommonCrawlEnabled, &s.ThreatMinerEnabled, &s.RelatedEnabled, &s.ASNEnabled, &s.InternetDBEnabled, &s.RDAPEnabled,
+		&s.ISCEnabled, &s.EPSSEnabled, &s.KEVEnabled, &s.TorExitEnabled, &s.CloudRangesEnabled, &s.TakeoverFeedEnabled, &s.FeodoEnabled, &s.DROPEnabled,
+		&s.IPsumEnabled, &s.RansomwareEnabled, &s.BadDomainsEnabled, &s.ExploitsEnabled, &s.RetireJSEnabled, &s.RPKIEnabled,
+		&s.ActivePaths, &s.ActiveBuckets, &s.ActiveServices)
+}
+
+func (s *Settings) switchOnKeyless() {
+	for _, p := range s.keylessChecks() {
+		*p = true
+	}
+}
+
+// AllKeyless reports whether every check that needs no key is on.
+func (s Settings) AllKeyless() bool {
+	for _, p := range s.keylessChecks() {
+		if !*p {
+			return false
+		}
+	}
+	return true
+}
+
+// earlierDefaults are the factory defaults before 1.9.26. They fill in for an installation of an
+// earlier release that never saved its settings, or whose saved settings lack a field, so that an
+// upgrade never starts probing hosts, or demands a second factor, on its own.
+func earlierDefaults() Settings {
+	s := DefaultSettings()
+	s.setOptionalChecks(false)
+	s.Require2FA, s.MCPEnabled = false, true
+	return s
+}
+
+// DefaultSettings returns the factory defaults of a new installation: every check that needs no key
+// is on. Off on purpose: ActiveForeign (other people's systems), OpenPhish and C2IntelFeeds (their
+// terms rule out commercial use), Anubis (it refuses the agent) and screenshots (they run a browser
+// on whatever a page serves).
 func DefaultSettings() Settings {
-	return Settings{
+	s := Settings{
 		IntervalMinutes:      360,
 		JitterMinutes:        5,
 		TargetTimeoutMinutes: 45,
@@ -178,7 +233,8 @@ func DefaultSettings() Settings {
 		ConcurrentScans:      2,
 
 		UpdateCheck: true,
-		MCPEnabled:  true, // still needs a token, which only a signed-in user can create
+		Require2FA:  true,
+		MCPEnabled:  false, // one less way in until someone wants it
 		AIBaseURL:   "http://127.0.0.1:11434/v1",
 
 		AlertMinEvents:         1,
@@ -203,11 +259,9 @@ func DefaultSettings() Settings {
 		AnubisEnabled:          false, // jonlu.ca sits behind a Cloudflare bot challenge that refuses non-browser clients
 		CertSpotterEnabled:     true,
 		URLScanEnabled:         true,
-		WaybackEnabled:         false, // the archive is slow and often times out for large domains
 		THCEnabled:             true,
 		SubdomainCenterEnabled: true,
 		CommonCrawlEnabled:     true,
-		RapidDNSEnabled:        false, // the page is HTML and can change shape; on request only
 		ThreatMinerEnabled:     true,
 
 		DNSResolvers:      []string{"1.1.1.1:53", "8.8.8.8:53"},
@@ -232,6 +286,10 @@ func DefaultSettings() Settings {
 		DROPEnabled:         true,
 		IPsumEnabled:        true,
 		RansomwareEnabled:   true,
+		BadDomainsEnabled:   true,
+		ExploitsEnabled:     true,
+		RetireJSEnabled:     true,
+		RPKIEnabled:         true,
 		EnrichMaxIPs:        250,
 
 		ActivePaths:          true,
@@ -245,6 +303,8 @@ func DefaultSettings() Settings {
 		SMTPSecurity:      "starttls",
 		SMTPSubjectPrefix: "[EASM]",
 	}
+	s.setOptionalChecks(true)
+	return s
 }
 
 func between(name string, v, lo, hi int) error {
@@ -506,6 +566,7 @@ func (s Settings) RuntimeWith(sec Secrets) *Config {
 	in := &c.Intel
 	in.InternetDB, in.RDAP = s.InternetDBEnabled, s.RDAPEnabled
 	in.ISC, in.EPSS, in.KEV, in.TorExits, in.Cloud, in.Takeover = s.ISCEnabled, s.EPSSEnabled, s.KEVEnabled, s.TorExitEnabled, s.CloudRangesEnabled, s.TakeoverFeedEnabled
+	in.Domains, in.C2Intel, in.Exploits, in.RetireJS, in.RPKI = s.BadDomainsEnabled, s.C2IntelEnabled, s.ExploitsEnabled, s.RetireJSEnabled, s.RPKIEnabled
 	in.Feodo, in.DROP, in.IPsum, in.OpenPhish, in.Ransomware, in.HudsonRock = s.FeodoEnabled, s.DROPEnabled, s.IPsumEnabled, s.OpenPhishEnabled, s.RansomwareEnabled, s.HudsonRockEnabled
 	if s.DNSOverHTTPS {
 		c.DNS.DoHFallback = dohFallbacks

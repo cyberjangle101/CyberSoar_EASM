@@ -158,9 +158,9 @@ Going back means deploying the previous tag. A database that a newer version has
 - **Health:** `/healthz` backs the startup, liveness and readiness probes. Connector health is on the **System health** page.
 - **Restart:** `kubectl -n easm delete pod easm-agent-0`. A running scan stops, and the next scheduled scan picks it up again.
 - **Graceful stop:** SIGTERM shuts the web server down cleanly. `terminationGracePeriodSeconds` is 60.
-- **Lost administrator password:**
-  - **If another administrator exists:** reset it in **Users**.
-  - **If you're the only administrator:** `-reset-password` needs the data folder to itself, so it can't run inside the live pod. Stop the agent, run a one-off pod on the same volume, then start the agent again:
+- **Lost administrator password, or lost phone and recovery codes:**
+  - **If another administrator exists:** reset the password or two-factor in **Users**.
+  - **If you're the only administrator:** `-reset-password` sets a new password and turns two-factor off, but needs the data folder to itself, so it can't run inside the live pod. Stop the agent, run a one-off pod on the same volume, then start the agent again:
 
     ```bash
     kubectl -n easm scale statefulset/easm-agent --replicas=0

@@ -58,11 +58,11 @@ $vw = Connect-Agent $B 'uatviewer' "${pw}vw"
 # --- NS-1: the new settings are on the Settings page, with sensible defaults, and save
 $st = (Invoke-Page $a $B '/settings').b
 Check 'NS-1.1' 'Settings shows ip.thc.org, brand watch, newly registered feed and archived files' (($st -match 'name="thc_enabled"') -and ($st -match 'name="lookalike_brand_ct"') -and ($st -match 'name="lookalike_brand_words"') -and ($st -match 'name="nrd_feed_url"') -and ($st -match 'name="nrd_feed_key"') -and ($st -match 'name="archive_exposure_enabled"'))
-Check 'NS-1.2' 'brand watch ticked by default, archived files off by default' (($st -match '<input[^>]*name="lookalike_brand_ct"[^>]*checked') -and ($st -notmatch '<input[^>]*name="archive_exposure_enabled"[^>]*checked'))
+Check 'NS-1.2' 'an existing install keeps its settings: brand watch ticked, archived files off' (($st -match '<input[^>]*name="lookalike_brand_ct"[^>]*checked') -and ($st -notmatch '<input[^>]*name="archive_exposure_enabled"[^>]*checked'))
 Check 'NS-1.3' 'every new setting has a visible label' ((([regex]::Matches($st, '<label[^>]*>(?:(?!</label>).)*name="(thc_enabled|lookalike_brand_ct|archive_exposure_enabled)"', 'Singleline')).Count -eq 3) -or ($st -match 'for="thc_enabled"'))
-Check 'NS-1.11' 'stolen-login lookups and the non-commercial phishing list are off by default' (($st -match 'name="hudsonrock_enabled"') -and ($st -match 'name="openphish_enabled"') -and ($st -notmatch '<input[^>]*name="(hudsonrock|openphish)_enabled"[^>]*checked'))
+Check 'NS-1.11' 'an existing install keeps stolen-login lookups and the non-commercial phishing list off' (($st -match 'name="hudsonrock_enabled"') -and ($st -match 'name="openphish_enabled"') -and ($st -notmatch '<input[^>]*name="(hudsonrock|openphish)_enabled"[^>]*checked'))
 $form = Get-SettingsForm $a
-$saved = Save-SettingsForm $a $form @{ lookalike_brand_words = 'initrode' } @('thc_enabled', 'lookalike_enabled', 'lookalike_brand_ct', 'archive_exposure_enabled', 'feodo_enabled', 'drop_enabled', 'ransomware_enabled')
+$saved = Save-SettingsForm $a $form @{ lookalike_brand_words = 'initrode' } @('thc_enabled', 'lookalike_enabled', 'lookalike_brand_ct', 'archive_exposure_enabled', 'feodo_enabled', 'drop_enabled', 'ransomware_enabled', 'bad_domains_enabled', 'exploits_enabled', 'retirejs_enabled', 'active_checks', 'active_services')
 $st2 = (Invoke-Page $a $B '/settings').b
 Check 'NS-1.4' 'saving ticks ip.thc.org, look-alikes, brand watch and archived files' (($st2 -match '<input[^>]*name="thc_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="lookalike_enabled"[^>]*checked') -and ($st2 -match '<input[^>]*name="archive_exposure_enabled"[^>]*checked')) (Flash $saved)
 Check 'NS-1.5' 'brand words saved' ($st2 -match 'initrode')
@@ -123,6 +123,13 @@ Check 'NS-7.3' 'the Threat intelligence page shows both, the claims and the list
 $lu = (Invoke-Page $vw $B '/threats?q=203%5B.%5D0%5B.%5D113%5B.%5D51').b
 Check 'NS-7.4' 'a viewer can look up a defanged address and sees whose it is' (($lu -match '>LISTED<') -and ($lu -match 'Emotet') -and ($lu -match 'files\.initech\.test'))
 Check 'NS-7.5' 'an address on no list is not called safe' (((Invoke-Page $a $B '/threats?q=192.0.2.1').b) -match 'does not prove it is harmless')
+
+# --- NS-10: the lists and rules added in v1.9.26
+Check 'NS-10.1' 'an alias that points at a listed malicious domain is reported' ($f -match 'go\.initech\.test is an alias \(CNAME\) for track\.evil-cdn\.example')
+Check 'NS-10.2' 'a page that loads a script from polyfill.io is reported' ($f -match 'loads a script from cdn\.polyfill\.io')
+Check 'NS-10.3' 'an AI model server without a sign-in is reported' ($f -match 'Ollama answers without a sign-in')
+Check 'NS-10.4' 'a library only Retire.js knows is reported' ($f -match 'vue 2\.6\.10')
+Check 'NS-10.5' 'a domain can be looked up on the malicious-domain list, and a CVE on the exploit lists' (((Invoke-Page $a $B '/threats?q=www.evil-cdn.example').b -match 'HaGeZi TIF') -and ((Invoke-Page $a $B '/threats?q=CVE-2021-41773').b -match 'apache_normalize_path_rce'))
 
 # --- NS-8: supplier watch list
 $sp0 = Invoke-Page $a $B '/suppliers'

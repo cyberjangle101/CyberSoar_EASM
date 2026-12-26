@@ -2,6 +2,8 @@
 
 CyberSoar EASM has a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`. MCP is an open standard, so this works with any AI model the assistant uses (Claude, GPT, Gemini, or a model you run yourself, for example in LM Studio). An assistant that speaks MCP (Cursor, VS Code, Claude Code, Claude Desktop or another MCP client) can use it to answer questions such as *"what are our worst open findings on example.com?"*, *"what changed this week?"* or *"what do we know about 203.0.113.7?"*.
 
+In a new installation it is off: an administrator switches on **AI assistant access (MCP)** in *Settings*. Installations made before v1.9.26 keep the setting they had.
+
 ## What an assistant can do
 
 | Tool | What it does | Token role |

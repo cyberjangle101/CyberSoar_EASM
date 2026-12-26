@@ -4,7 +4,7 @@
 
 A lightweight, single-binary agent for continuous **External Attack Surface Management (EASM)**. It runs as a persistent background service on Windows or Linux, watches the internet-facing footprint of the organisations you tell it about, and emails you only when something **changes**.
 
-> **Status:** v1.9.25. What changed in each release is in [CHANGELOG.md](CHANGELOG.md). Every check the agent runs is listed in [docs/RULES.md](docs/RULES.md).
+> **Status:** v1.9.26. What changed in each release is in [CHANGELOG.md](CHANGELOG.md). Every check the agent runs is listed in [docs/RULES.md](docs/RULES.md).
 
 ![A one-minute tour of CyberSoar EASM: the dashboard, findings with their risk and fix, the evidence behind a finding, a domain's page and the report, using a made-up company](docs/images/demo.gif)
 
@@ -23,7 +23,7 @@ Attack surfaces drift. A forgotten subdomain, a new certificate or an unexpected
 - **Delta-only alerting:** email, Slack, Teams, webhooks, Jira, and syslog/SIEM over TLS to a collector on your own network, only when something changes, so routine scans stay quiet
 - **Web interface:** dashboard, findings, asset inventory, reports (page, PDF, CSV, JSON, SARIF, STIX), an [API](docs/API.md), and an MCP endpoint for AI assistants ([docs/MCP.md](docs/MCP.md))
 - **Users and access:** viewer, analyst and admin roles, two-factor sign-in, Active Directory sign-in and an audit trail
-- **Optional checks, off by default:** active checks of your own hosts (TLS, headers, exposed files, screenshots), archived files that should not be public (from the Wayback Machine) and threat intelligence (look-alike domains, including new domains that contain your name, leaked accounts, logins stolen by malware, public code)
+- **Deeper checks, on in a new installation:** active checks of your own hosts (TLS, headers, exposed files, screenshots), archived files that should not be public (from the Wayback Machine) and threat intelligence (look-alike domains, including new domains that contain your name, leaked accounts, logins stolen by malware, public code)
 - **Encrypted local state:** an embedded SQLite database, encrypted at rest, so there is nothing else to install
 - **Runs anywhere:** a workstation program, a Windows or Linux service, or a container on Docker and Kubernetes ([docs/KUBERNETES.md](docs/KUBERNETES.md))
 - **Signed self-updates:** the agent installs a new release only after checking its signature
@@ -73,7 +73,7 @@ To run it on a server for several people, see *Workstation or server* below. For
 * **Findings:** every finding lists its *source of evidence*, the *risk* and the *recommended fix*. You can accept the risk of a finding, and findings auto-resolve when fixed. The full rule list (rule IDs, triggers, severities, and every path, product, port and platform checked) is in **[docs/RULES.md](docs/RULES.md)**, which is generated from the code.
 * **Alerts:** HTML + plaintext email (STARTTLS / implicit TLS), plus an optional daily/weekly digest that includes the same source/risk/fix text.
 * **Reports:** per-domain or all-domain report page, a PDF with your own logo and colour (Settings → Report branding), how long fixes take and what is overdue (Settings → Time to fix), CSV exports (inventory, findings, assets) and JSON.
-* **Users:** admin, analyst and read-only viewer roles; local accounts with optional two-factor sign-in, or Active Directory sign-in (Settings → Active Directory).
+* **Users:** admin, analyst and read-only viewer roles; local accounts with two-factor sign-in (required in a new installation; Settings → Security), or Active Directory sign-in (Settings → Active Directory).
 
 ## Updating
 
@@ -115,7 +115,7 @@ Domains are scanned in parallel (default 2 at a time, **Settings → Domains sca
 Notes:
 
 * Keys are entered in **Settings**, stored AES-256-GCM encrypted, never displayed again, and scrubbed from logs and error messages. A rejected key stops further requests to that service for the rest of the scan.
-* **These services receive the IP addresses (and, for Shodan DNS, VirusTotal and OTX, the domain names) you monitor.** These lookups never touch your hosts: the agent connects to them only when you switch on active checks (Settings → Active checks, off by default). Each source is opt-in or can be switched off.
+* **These services receive the IP addresses (and, for Shodan DNS, VirusTotal and OTX, the domain names) you monitor.** These lookups never touch your hosts: the agent connects to them only for active checks (Settings → Active checks, on in a new installation). Each source can be switched off.
 * Findings from these sources come from third-party scan data that may be days old, and CVEs are inferred from service banners (back-ported fixes can make some false positives). Treat them as leads to verify.
 * Addresses tagged `cdn`, and addresses outside a domain's expected ASNs, are inventoried but do **not** raise exposure findings, because they are not yours to fix.
 * Answers are cached for 24 hours and capped per scan (default 250 IPs per source) so large estates are covered over several scans. A finding is auto-resolved only when a fresh answer was obtained; an outage or stale cache never closes one.
@@ -155,7 +155,7 @@ Also available: `-service stop`, `restart`, `status`, `uninstall`. On Linux, `-s
 | `-listen addr` | Web UI address (default `127.0.0.1:8080`) |
 | `-data-dir path` | Where `easm.db` and `easm.key` live (default: the per-user data folder, or the service's, shown on System health) |
 | `-config file` | Optional bootstrap YAML, see [docs/config.example.yaml](docs/config.example.yaml) |
-| `-reset-password user` | Offline password recovery, then exit |
+| `-reset-password user` | Offline recovery of an account, then exit: sets a new password, turns its two-factor sign-in off (for a lost phone) and signs it out everywhere |
 | `-update-check` | Say whether a newer release exists, then exit |
 | `-update` | Download, verify and install the newest release (stops/starts the service around it); `-yes` skips the question |
 | `-rollback` | Go back to the version the last update replaced (stop the agent first) |
@@ -216,7 +216,7 @@ The suite uses fake DNS, passive-source and SMTP servers, so it needs no network
 
 ## Responsible use
 
-By default this tool performs **passive** reconnaissance using public data sources; the optional active checks (off by default) connect to hosts it discovered. Only monitor domains and organisations you own or have explicit permission to assess. You are responsible for complying with the terms of the data sources and with applicable law.
+This tool uses public data sources and, unless you switch active checks off, connects to the hosts it discovered with read-only checks. The look-alike check also opens the home page of domains that imitate yours. Only monitor domains and organisations you own or have explicit permission to assess. You are responsible for complying with the terms of the data sources and with applicable law.
 
 ## Contributing
 

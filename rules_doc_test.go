@@ -170,6 +170,14 @@ func renderRules() string {
 	}
 	w("\n")
 
+	w("With `retirejs_enabled` on, the rules of the [Retire.js](https://retirejs.github.io/retire.js/) project add about 70 more libraries and more recent holes. They are downloaded weekly; a hole it rates High or Critical is Medium here, others Low.\n\n")
+
+	w("### AI services (EASM-EXP-011)\n\nOne GET each. Nothing is sent to a model.\n\n| Path | Service | Severity |\n|---|---|---|\n")
+	for _, a := range aiServices {
+		w("| `%s` | %s | %s |\n", a.Path, cell(a.Name), titleCase(a.Severity))
+	}
+	w("\n")
+
 	w("### API schema paths (EASM-WEB-006)\n\nOn hosts named like developer or test systems every one of these is Low.\n\n| Path | Severity | What it exposes |\n|---|---|---|\n")
 	for _, p := range schemaPaths {
 		w("| `%s` | %s | %s |\n", p.Path, titleCase(p.Severity), cell(p.Why))

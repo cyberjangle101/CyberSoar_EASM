@@ -244,6 +244,9 @@ func (s *Scanner) gatherNet(ctx context.Context, t *Target, results map[string]*
 			if !owned(ip) || ctx.Err() != nil || n >= cfg.MaxHosts {
 				continue
 			}
+			if c, ok := s.feeds.Cloud(ip); ok && c.CDN {
+				continue // a shared edge server is the provider's, and this is a password guess
+			}
 			n++
 			sem <- struct{}{}
 			wg.Add(1)

@@ -568,7 +568,7 @@ func newHarness(t testing.TB) *harness {
 		cfg.Sources.CrtSh.BaseBackoff, cfg.Sources.CrtSh.MaxBackoff = 10*time.Millisecond, 20*time.Millisecond
 		return sc
 	}
-	st := DefaultSettings()
+	st := earlierDefaults() // tests switch on what they need, against fakes
 	st.DNSResolvers = []string{h.dns.addr}
 	st.DNSQPS, st.DNSTimeoutSeconds, st.DNSRetries, st.DNSWorkers = 2000, 1, 1, 8
 	st.ASNBGPViewFallback = false
@@ -577,6 +577,7 @@ func newHarness(t testing.TB) *harness {
 	st.CertSpotterEnabled, st.URLScanEnabled, st.WaybackEnabled, st.THCEnabled, st.DNSOverHTTPS = false, false, false, false, false
 	st.ISCEnabled, st.EPSSEnabled, st.KEVEnabled, st.TorExitEnabled, st.CloudRangesEnabled, st.TakeoverFeedEnabled = false, false, false, false, false, false
 	st.FeodoEnabled, st.DROPEnabled, st.IPsumEnabled, st.RansomwareEnabled = false, false, false, false
+	st.BadDomainsEnabled, st.ExploitsEnabled, st.RetireJSEnabled, st.RPKIEnabled = false, false, false, false
 	st.DigestFrequency = "off"
 	st.CrtShMaxAttempts = 2
 	st.SMTPEnabled, st.SMTPHost, st.SMTPPort, st.SMTPSecurity = true, "127.0.0.1", h.smtp.port(), "none"

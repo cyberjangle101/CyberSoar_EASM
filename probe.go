@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// Active checks talk to the monitored organisation's own servers. Everything here is opt-in,
+// Active checks talk to the monitored organisation's own servers. Everything here can be switched off,
 // read-only (GET and TLS handshakes only) and refuses to connect to non-public addresses, so
 // a DNS record that points at an internal address cannot turn the agent into a way into the
 // network it runs on.
@@ -67,11 +67,12 @@ func probeAllowed(ip net.IP) bool {
 
 // Prober performs the probes.
 type Prober struct {
-	cfg   ActiveCfg
-	allow func(net.IP) bool // address policy; tests widen it to reach local servers
-	roots *x509.CertPool    // trust anchors (nil = the system's)
-	urls  bucketURLs
-	to    func(ip string, port int) string // test hook: where to really connect for an address (nil = the address itself)
+	cfg    ActiveCfg
+	allow  func(net.IP) bool // address policy; tests widen it to reach local servers
+	roots  *x509.CertPool    // trust anchors (nil = the system's)
+	urls   bucketURLs
+	retire *jsRules                         // Retire.js rules (nil = only the built-in list)
+	to     func(ip string, port int) string // test hook: where to really connect for an address (nil = the address itself)
 }
 
 // bucketURLs are the cloud-storage endpoints (overridden in tests).
@@ -138,6 +139,8 @@ type WebResult struct {
 	Storage    []storageRef // cloud storage the home page and the site's own scripts link to (EASM-CLOUD-001, -002, -008)
 	Secrets    []secretHit  // API keys and other secrets in them, masked (EASM-WEB-012)
 	OldJS      []jsProblem  // libraries with published holes (EASM-WEB-015)
+	AI         []PathHit    // AI services that answer without a sign-in (EASM-EXP-011)
+	Unread     []string     // paths that did not answer this time: what was found there stays open
 	Partial    bool         // a script could not be fetched, so nothing on this page may be resolved
 	Takeover   string       // the unclaimed service page shown, e.g. "GitHub Pages via x.github.io" ("" = none)
 	rootBody   []byte       // the home page, kept only until the takeover check has run
@@ -512,6 +515,26 @@ var sensitivePaths = []struct {
 			return notHTML(h) && strings.Contains(string(b), `"_links"`) && strings.Contains(string(b), `/heapdump"`)
 		}},
 	// Diagnostics that leak internals.
+	{"/metrics", "the application's internal metrics (Prometheus) are public and show its parts, versions and load", "low",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), "# HELP ") && strings.Contains(string(b), "# TYPE ")
+		}},
+	// Credentials and settings of newer tools.
+	{"/.mcp.json", "the settings of an AI coding assistant are readable; they name internal tools and often hold API keys", "medium", isMCPConfig},
+	{"/.cursor/mcp.json", "the settings of an AI coding assistant are readable; they name internal tools and often hold API keys", "medium", isMCPConfig},
+	{"/.env.dev", "an environment file with settings and likely passwords or keys is readable", "high", isEnvFile},
+	{"/.env.prod", "an environment file with settings and likely passwords or keys is readable", "high", isEnvFile},
+	{"/serviceAccountKey.json", "a Google Cloud service account key is readable", "high", isGoogleKey},
+	{"/credentials.json", "a Google Cloud service account key is readable", "high", isGoogleKey},
+	{"/config/database.yml", "the Ruby on Rails database settings, often with the password, are readable", "high",
+		func(b []byte, h http.Header) bool {
+			return notHTML(h) && strings.Contains(string(b), "adapter:") && strings.Contains(string(b), "database:")
+		}},
+	{"/wp-json/wp/v2/users", "WordPress lists its authors' sign-in names, which helps attackers guess passwords", "low",
+		func(b []byte, h http.Header) bool {
+			s := strings.TrimSpace(string(b))
+			return notHTML(h) && strings.HasPrefix(s, "[{") && strings.Contains(s, `"slug"`) && strings.Contains(s, `"avatar_urls"`)
+		}},
 	{"/info.php", "a PHP information page is public and shows the server's configuration", "medium",
 		func(b []byte, _ http.Header) bool {
 			return strings.Contains(string(b), "phpinfo()") || strings.Contains(string(b), "PHP Version")
@@ -563,6 +586,20 @@ func isSFTPConfig(b []byte, h http.Header) bool {
 
 func isSQLDump(b []byte, h http.Header) bool { return notHTML(h) && sqlDumpRe.Match(b) }
 
+// unread notes a path that could not be read. The path is kept as finding keys have it.
+func (wr *WebResult) unread(path string) {
+	path, _, _ = strings.Cut(path, "?")
+	wr.Unread = append(wr.Unread, path)
+}
+
+func isMCPConfig(b []byte, h http.Header) bool {
+	return notHTML(h) && strings.Contains(string(b), `"mcpServers"`)
+}
+
+func isGoogleKey(b []byte, h http.Header) bool {
+	return notHTML(h) && strings.Contains(string(b), `"service_account"`) && strings.Contains(string(b), `"private_key"`)
+}
+
 func isAPISpec(b []byte, h http.Header) bool {
 	s := string(b)
 	return strings.Contains(strings.ToLower(h.Get("Content-Type")), "json") &&
@@ -603,14 +640,17 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 	wr.Portals = portalsOnPage(root.Status, root.Header, root.Body)
 	wr.Cookies = insecureCookies(root.Header, scheme == "https")
 	wr.RootJSON = jsonShape(root.Header, root.Body)
+	if root.Status == http.StatusTooManyRequests || root.Status >= 500 {
+		wr.unread("/")
+	}
 	if root.Status >= 200 && root.Status < 300 && strings.Contains(strings.ToLower(root.Header.Get("Content-Type")), "html") {
 		wr.NoHeaders, wr.NoFrameOpt = missingHeaders(root.Header)
 		wr.Scripts = scriptHosts(root.Body, host)
-		js := jsInPage(root.Body)
+		js := append(jsInPage(root.Body), p.retire.inPage(root.Body)...)
 		if p.cfg.Buckets || p.cfg.Paths {
 			for i, a := range p.pageAssets(ctx, wr, root.Body) {
 				if i > 0 { // the first is the page itself
-					js = append(js, jsInScript(a.Body, a.Where)...)
+					js = append(append(js, jsInScript(a.Body, a.Where)...), p.retire.inScript(a.Body, a.Where)...)
 				}
 				if p.cfg.Buckets {
 					wr.Storage = append(wr.Storage, pageStorage(a.Body, a.Where)...)
@@ -621,11 +661,15 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 			}
 		}
 		wr.OldJS = vulnerableJS(js)
+		wr.OldJS = append(wr.OldJS, p.retire.problems(js, wr.OldJS)...)
 	}
 	if d := versionHeaders(root.Header); d != "" {
 		wr.Debug = append(wr.Debug, PathHit{Path: "/", Why: d, Severity: "low"})
 	}
 	p.checkCORS(ctx, wr, scheme, host, ip, port)
+	if p.cfg.Services {
+		p.checkAI(ctx, wr)
+	}
 	if p.cfg.Paths {
 		p.checkSchemas(ctx, wr, scheme, host, ip, port)
 		p.checkDebug(ctx, wr, scheme, host, ip, port)
@@ -634,7 +678,11 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 				break
 			}
 			r, err := p.fetch(ctx, scheme, host, ip, port, sp.Path)
-			if err != nil || r.Status != http.StatusOK {
+			if err != nil || r.Status == http.StatusTooManyRequests || r.Status >= 500 {
+				wr.unread(sp.Path)
+				continue
+			}
+			if r.Status != http.StatusOK {
 				continue
 			}
 			if s := sha256.Sum256(r.Body); fmt.Sprintf("%x", s[:8]) == wr.BodyHash {

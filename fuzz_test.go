@@ -364,10 +364,41 @@ func FuzzThreatFeeds(f *testing.F) {
 		f.Add(b)
 	}
 	f.Add([]byte("hxxps://a[.]test/x"))
+	f.Add([]byte(`{"data":{"status":"invalid_asn","validating_roas":[{"origin":"AS64500"}]}}`))
 	f.Add([]byte("Acme Ltd, acme.example\n\"The Group\";x\nhttps://b.example/\n"))
 	f.Add([]byte(`{"employees":1,"users":"2","stealerFamilies":{"x":1},"data":{"employees_urls":[{"occurrence":1,"url":"https://a.example.test"}]}}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, _ = parseIPsum(b)
+		_, _ = parseC2Intel(b)
+		_, _ = parseNuclei(b)
+		_, _ = parseRPKI(b)
+		_, _ = parseDROPMin(b, 5)
+		if l, err := parseASNDROP(b); err == nil && len(l) < 20 {
+			t.Fatal("short ASN-DROP list accepted")
+		}
+		if l, err := parseDomainList(b); err == nil {
+			for _, h := range l {
+				if _, ok := registrableOf(h); !ok || cleanHost(h) != h {
+					t.Fatalf("malicious domain %q", h)
+				}
+			}
+		}
+		if m, err := parseMetasploit(b); err == nil {
+			for c, e := range m {
+				if !exactCVE.MatchString(c) || e.Rank < 0 || e.Rank > 600 {
+					t.Fatalf("exploit %q %+v", c, e)
+				}
+			}
+		}
+		if l, err := parseRetire(b); err == nil {
+			r := compileJSRules(l)
+			uses := append(r.inScript(b, "x"), r.inPage(b)...)
+			for _, p := range r.problems(uses, nil) {
+				if p.Slug == "" || strings.ContainsAny(p.Slug, ":|") {
+					t.Fatalf("problem %+v", p)
+				}
+			}
+		}
 		_, _ = parseFeodo(b)
 		if l, err := parseDROP(b); err == nil && len(l) < 50 {
 			t.Fatal("short DROP list accepted")

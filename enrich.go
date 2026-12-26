@@ -587,6 +587,7 @@ var riskyPorts = map[int]string{
 	4786: "Cisco Smart Install", 8291: "MikroTik Winbox", 1723: "PPTP VPN", 873: "rsync", 1099: "Java RMI registry",
 	8009: "Apache JServ (AJP)", 7001: "Oracle WebLogic", 4848: "GlassFish admin", 5555: "Android Debug Bridge",
 	9042: "Cassandra", 8086: "InfluxDB", 1883: "MQTT broker", 9100: "Printer (JetDirect)", 631: "Printer (IPP)",
+	11434: "Ollama (AI models)", 8265: "Ray dashboard (AI cluster)", 6333: "Qdrant (AI vector database)", 8188: "ComfyUI (AI images)", 19530: "Milvus (AI vector database)",
 	502: "Modbus (industrial control)", 102: "Siemens S7 (industrial control)", 20000: "DNP3 (industrial control)", 44818: "EtherNet/IP (industrial control)",
 }
 

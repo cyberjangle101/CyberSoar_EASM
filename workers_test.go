@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,9 @@ import (
 // A panic in a worker goroutine cannot be recovered by the goroutine that started it, so
 // without crashes it would end the whole agent, not only the scan. Each worker pool must
 // hand it back to the scan, which engine.go records as a failed scan.
+//
+// These tests must not use a nil pointer to cause the panic: on Windows that is a memory fault,
+// and recovering from one on a small stack can end the process (golang/go#81238).
 func TestWorkerPanicFailsTheScanNotTheAgent(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	caught := func(name string, f func()) {
@@ -30,8 +34,13 @@ func TestWorkerPanicFailsTheScanNotTheAgent(t *testing.T) {
 	ctx := testCtx(t)
 	hosts := strings.Fields(strings.Repeat("a.example.test ", 50)) // more items than workers: none may be left waiting
 	cfg := DefaultSettings().Runtime("")
-	caught("DNS", func() { (&Scanner{cfg: cfg, log: log}).resolveAll(ctx, hosts) })
-	caught("ownership", func() { (&ASNResolver{cfg: cfg.ASN, log: log}).LookupMany(ctx, []string{"203.0.113.1", "203.0.113.2"}) })
+	res := NewResolver(ctx, cfg.DNS)
+	res.addrs = nil // choosing one of no resolvers panics, before anything is sent
+	h := newHarness(t)
+	caught("DNS", func() { (&Scanner{cfg: cfg, log: log, res: res}).resolveAll(ctx, hosts) })
+	caught("ownership", func() {
+		(&ASNResolver{cfg: cfg.ASN, log: log, res: res, store: h.store}).LookupMany(ctx, []string{"203.0.113.1", "203.0.113.2"})
+	})
 	enr := NewEnricher(cfg.Intel, log, "test")
 	enr.health = NewHealthBoard()
 	caught("exposure data", func() {
@@ -39,12 +48,16 @@ func TestWorkerPanicFailsTheScanNotTheAgent(t *testing.T) {
 	})
 }
 
+type panicTransport struct{}
+
+func (panicTransport) RoundTrip(*http.Request) (*http.Response, error) { panic("bad answer") }
+
 func TestDiscoverySourcePanicIsAFailedSource(t *testing.T) {
 	h := newHarness(t)
 	prev := h.eng.newScanner
 	h.eng.newScanner = func(cfg *Config, res *Resolver) *Scanner {
 		sc := prev(cfg, res)
-		sc.disc.hc = nil // every source now panics
+		sc.disc.hc = &http.Client{Transport: panicTransport{}} // every source now panics
 		return sc
 	}
 	h.seedExample()
