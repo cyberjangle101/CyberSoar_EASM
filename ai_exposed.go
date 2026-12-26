@@ -52,8 +52,8 @@ func (p *Prober) checkAI(ctx context.Context, wr *WebResult) {
 			return
 		}
 		r, err := p.fetch(ctx, wr.Scheme, wr.Host, wr.IP, wr.Port, a.Path)
-		if err != nil {
-			wr.Partial = true // not seen this time, which does not show it is gone
+		if err != nil || r.Status == http.StatusTooManyRequests || r.Status >= 500 {
+			wr.unread(a.Path) // not seen this time, which does not show it is gone
 			continue
 		}
 		b := strings.TrimSpace(string(r.Body))

@@ -19,6 +19,7 @@ type activeData struct {
 	buckets map[string][]BucketResult // host -> results
 	shots   map[string][]byte         // "host:port" -> PNG
 	scopes  map[string]bool           // things that were checked successfully; only these may resolve findings
+	unread  map[string]bool           // web scope and path that did not answer
 	lapsed  map[string][]string       // "host:port" -> script domains on that page that are not registered (EASM-WEB-009)
 	sniLeak map[string][]string       // address -> internal or unknown names on its default certificate (EASM-TLS-011)
 	sniHost map[string]string         // address -> a host name that points at it, to file the finding under
@@ -48,6 +49,18 @@ func (a *activeData) reliableFor(key string) bool {
 		return false
 	}
 	sc := activeScope(key)
+	if p := strings.SplitN(key, ":", 5); p[0] == "web" && len(p) >= 4 {
+		switch p[1] {
+		case "exposed-path", "exposed-ai-service":
+			if len(p) == 5 && a.unread[sc+"|"+p[4]] {
+				return false
+			}
+		case "malicious-script", "vulnerable-js-library", "missing-security-headers": // read from the home page
+			if a.unread[sc+"|/"] {
+				return false
+			}
+		}
+	}
 	return sc != "" && a.scopes[sc]
 }
 
@@ -67,7 +80,7 @@ type probeJob struct {
 
 func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, results map[string]*HostResult, wildcard map[string]struct{}, asns map[string]*ASNInfo, intel *intelData) *activeData {
 	cfg := s.cfg.Active
-	d := &activeData{enabled: cfg.Enabled, buckets: map[string][]BucketResult{}, shots: map[string][]byte{}, scopes: map[string]bool{},
+	d := &activeData{enabled: cfg.Enabled, buckets: map[string][]BucketResult{}, shots: map[string][]byte{}, scopes: map[string]bool{}, unread: map[string]bool{},
 		lapsed: map[string][]string{}, sniLeak: map[string][]string{}, sniHost: map[string]string{}}
 	if !cfg.Enabled {
 		return d
@@ -154,6 +167,9 @@ func (s *Scanner) gatherActive(ctx context.Context, t *Target, hosts []string, r
 				d.results = append(d.results, wr)
 				if !wr.Partial {
 					d.scopes[webScope(j.host, j.port)] = true
+				}
+				for _, p := range wr.Unread {
+					d.unread[webScope(j.host, j.port)+"|"+p] = true
 				}
 			}
 			mu.Unlock()

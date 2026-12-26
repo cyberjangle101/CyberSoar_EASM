@@ -1776,7 +1776,7 @@ func (s *Server) settingsView(w http.ResponseWriter, r *http.Request, sess *Sess
 func (s *Server) settingsRecommended(w http.ResponseWriter, r *http.Request, sess *Session) {
 	st, err := s.store.LoadSettings()
 	if err == nil {
-		st.setOptionalChecks(true)
+		st.switchOnKeyless()
 		err = s.store.SaveSettings(st)
 	}
 	if err != nil {

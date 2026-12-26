@@ -140,6 +140,7 @@ type WebResult struct {
 	Secrets    []secretHit  // API keys and other secrets in them, masked (EASM-WEB-012)
 	OldJS      []jsProblem  // libraries with published holes (EASM-WEB-015)
 	AI         []PathHit    // AI services that answer without a sign-in (EASM-EXP-011)
+	Unread     []string     // paths that did not answer this time: what was found there stays open
 	Partial    bool         // a script could not be fetched, so nothing on this page may be resolved
 	Takeover   string       // the unclaimed service page shown, e.g. "GitHub Pages via x.github.io" ("" = none)
 	rootBody   []byte       // the home page, kept only until the takeover check has run
@@ -585,6 +586,12 @@ func isSFTPConfig(b []byte, h http.Header) bool {
 
 func isSQLDump(b []byte, h http.Header) bool { return notHTML(h) && sqlDumpRe.Match(b) }
 
+// unread notes a path that could not be read. The path is kept as finding keys have it.
+func (wr *WebResult) unread(path string) {
+	path, _, _ = strings.Cut(path, "?")
+	wr.Unread = append(wr.Unread, path)
+}
+
 func isMCPConfig(b []byte, h http.Header) bool {
 	return notHTML(h) && strings.Contains(string(b), `"mcpServers"`)
 }
@@ -633,6 +640,9 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 	wr.Portals = portalsOnPage(root.Status, root.Header, root.Body)
 	wr.Cookies = insecureCookies(root.Header, scheme == "https")
 	wr.RootJSON = jsonShape(root.Header, root.Body)
+	if root.Status == http.StatusTooManyRequests || root.Status >= 500 {
+		wr.unread("/")
+	}
 	if root.Status >= 200 && root.Status < 300 && strings.Contains(strings.ToLower(root.Header.Get("Content-Type")), "html") {
 		wr.NoHeaders, wr.NoFrameOpt = missingHeaders(root.Header)
 		wr.Scripts = scriptHosts(root.Body, host)
@@ -668,7 +678,11 @@ func (p *Prober) probeWeb(ctx context.Context, host, ip string, port int, scheme
 				break
 			}
 			r, err := p.fetch(ctx, scheme, host, ip, port, sp.Path)
-			if err != nil || r.Status != http.StatusOK {
+			if err != nil || r.Status == http.StatusTooManyRequests || r.Status >= 500 {
+				wr.unread(sp.Path)
+				continue
+			}
+			if r.Status != http.StatusOK {
 				continue
 			}
 			if s := sha256.Sum256(r.Body); fmt.Sprintf("%x", s[:8]) == wr.BodyHash {

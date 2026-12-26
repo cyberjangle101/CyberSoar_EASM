@@ -457,11 +457,24 @@ func resetPassword(boot *Bootstrap, username string) error {
 	if err != nil {
 		return err
 	}
+	if err := recoverAccount(store, u, hash); err != nil {
+		return err
+	}
+	fmt.Println("password updated for", u.Username+". They are signed out everywhere, and two-factor sign-in is off until they set it up again.")
+	return nil
+}
+
+// recoverAccount gives an account a new password, turns its two-factor off (the phone may be what
+// was lost, and nobody else may be able to reset it) and ends its sign-ins.
+func recoverAccount(store *Store, u *User, hash string) error {
 	if err := store.SetPassword(u.ID, hash); err != nil {
 		return err
 	}
-	fmt.Println("password updated for", u.Username, "(existing sign-ins end when the agent restarts)")
-	return nil
+	if err := store.SetTOTP(u.ID, "", "", false); err != nil {
+		return err
+	}
+	store.DeleteSessionsForUser(u.ID)
+	return store.Audit("command line", "", "password.reset", u.Username, "with -reset-password; two-factor turned off", "")
 }
 
 // main parses command-line flags and runs the agent or one of its maintenance commands.

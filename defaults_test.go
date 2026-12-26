@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -89,6 +91,13 @@ func TestSwitchOnEveryKeylessCheck(t *testing.T) {
 		t.Fatalf("got %d", code)
 	}
 	st, _ := e.store.LoadSettings()
+	// The button says "every check": a check that is on in a new installation must be on now, whatever was off before.
+	got, factory := reflect.ValueOf(st), reflect.ValueOf(DefaultSettings())
+	for i := 0; i < got.NumField(); i++ {
+		if n := got.Type().Field(i).Name; strings.HasSuffix(n, "Enabled") && n != "MCPEnabled" && factory.Field(i).Bool() && !got.Field(i).Bool() {
+			t.Errorf("%s is still off", n)
+		}
+	}
 	if !st.ActiveChecks || !st.LookalikeEnabled || !st.HudsonRockEnabled || st.ActiveForeign || st.Require2FA != before.Require2FA || st.DNSQPS != before.DNSQPS {
 		t.Fatalf("settings after the button: %+v", st)
 	}
@@ -124,4 +133,41 @@ func TestSetupSessionNeedsTwoFactor(t *testing.T) {
 	e.web.sessions = map[string]*Session{} // a restart
 	e.web.mu.Unlock()
 	check("after a restart")
+}
+
+// The only administrator lost the phone and the recovery codes: the command line lets them back in,
+// and whoever holds an old session is out.
+func TestOfflineRecovery(t *testing.T) {
+	e := newWebEnv(t)
+	b := e.browser()
+	b.setup("admin", "correct horse battery")
+	u, err := e.store.GetUserByName("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SetTOTP(u.ID, "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "", true); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := hashPassword("another long password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverAccount(e.store, u, hash); err != nil {
+		t.Fatal(err)
+	}
+	e.web.mu.Lock()
+	e.web.sessions = map[string]*Session{} // the agent was stopped for this
+	e.web.mu.Unlock()
+	if code, _, _ := b.get("/settings"); code != 303 {
+		t.Errorf("the old session still works: %d", code)
+	}
+	if u, _ = e.store.GetUserByName("admin"); u.TOTPOn {
+		t.Error("two-factor is still on")
+	}
+	if n := e.browser().login("admin", "another long password"); n != 303 {
+		t.Errorf("sign-in with the new password: %d", n)
+	}
+	if a, _, _ := e.store.ListAudit(AuditFilter{Limit: 5}); !strings.Contains(fmt.Sprint(a), "password.reset") {
+		t.Errorf("not in the audit log: %+v", a)
+	}
 }

@@ -1502,11 +1502,14 @@ Other open ports are recorded in the inventory but are not findings.
 | 5984 | CouchDB | High |
 | 5985 | WinRM (HTTP) | Medium |
 | 5986 | WinRM (HTTPS) | Medium |
+| 6333 | Qdrant (AI vector database) | Medium |
 | 6379 | Redis | High |
 | 6443 | Kubernetes API server | Medium |
 | 7001 | Oracle WebLogic | Medium |
 | 8009 | Apache JServ (AJP) | Medium |
 | 8086 | InfluxDB | Medium |
+| 8188 | ComfyUI (AI images) | Medium |
+| 8265 | Ray dashboard (AI cluster) | High |
 | 8291 | MikroTik Winbox | Medium |
 | 9042 | Cassandra | Medium |
 | 9100 | Printer (JetDirect) | Medium |
@@ -1514,6 +1517,8 @@ Other open ports are recorded in the inventory but are not findings.
 | 9300 | Elasticsearch transport | Medium |
 | 10250 | Kubernetes kubelet API | High |
 | 11211 | Memcached | High |
+| 11434 | Ollama (AI models) | High |
+| 19530 | Milvus (AI vector database) | Medium |
 | 20000 | DNP3 (industrial control) | High |
 | 27017 | MongoDB | High |
 | 44818 | EtherNet/IP (industrial control) | High |

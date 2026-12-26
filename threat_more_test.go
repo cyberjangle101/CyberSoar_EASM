@@ -187,9 +187,14 @@ func TestMaliciousScriptAndAIService(t *testing.T) {
 	st.BadDomainsEnabled, st.RetireJSEnabled = true, true
 	l.h.saveSettings(st)
 	l.host("shop.example.test", "203.0.113.45")
+	broken, env := false, "APP_KEY=x\nDB_PASSWORD=y\n"
 	page, tags := `<script src="https://cdn.polyfill.io/v3/polyfill.min.js"></script><script src="//js.evil-cdn.example/a.js"></script><script src="https://cdn.fine.example/npm/vue@2.6.10/vue.js"></script>`, `{"models":[{"name":"llama","digest":"abc"}]}`
 	l.serve("203.0.113.45", 80, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case broken:
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+		case r.URL.Path == "/.env":
+			_, _ = fmt.Fprint(w, env)
 		case r.URL.Path == "/":
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = fmt.Fprint(w, `<title>Shop</title>`+page)
@@ -215,9 +220,18 @@ func TestMaliciousScriptAndAIService(t *testing.T) {
 	if l.findingFor("vulnerable-js-library", "vue 2.6.10") == nil {
 		t.Error("the Retire.js rules were not used")
 	}
-	page, tags = "", ""
+	before := l.openKinds()
+	broken = true // a site that is busy for a moment has not been fixed
 	l.h.scanN(tg.ID, 1)
-	if k := l.openKinds(); k["malicious-script"]+k["exposed-ai-service"]+k["vulnerable-js-library"] != 0 {
+	broken = false
+	for _, kind := range []string{"malicious-script", "exposed-ai-service", "vulnerable-js-library", "exposed-path"} {
+		if n := l.openKinds()[kind]; n == 0 || n != before[kind] {
+			t.Errorf("%s: %d open while the site was busy, %d before", kind, n, before[kind])
+		}
+	}
+	page, tags, env = "", "", ""
+	l.h.scanN(tg.ID, 1)
+	if k := l.openKinds(); k["malicious-script"]+k["exposed-ai-service"]+k["vulnerable-js-library"]+k["exposed-path"] != 0 {
 		t.Errorf("still open after the fix: %v", k)
 	}
 }

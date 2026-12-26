@@ -185,9 +185,24 @@ func (s *Settings) setOptionalChecks(on bool) {
 	}
 }
 
-// AllKeyless reports whether every check that needs no key is on, apart from the ones left off on purpose.
+// keylessChecks are all the checks that need no key, apart from the ones left off on purpose.
+func (s *Settings) keylessChecks() []*bool {
+	return append(s.optionalChecks(), &s.CrtShEnabled, &s.HackerTargetEnabled, &s.CertSpotterEnabled, &s.URLScanEnabled, &s.THCEnabled,
+		&s.SubdomainCenterEnabled, &s.CommonCrawlEnabled, &s.ThreatMinerEnabled, &s.RelatedEnabled, &s.ASNEnabled, &s.InternetDBEnabled, &s.RDAPEnabled,
+		&s.ISCEnabled, &s.EPSSEnabled, &s.KEVEnabled, &s.TorExitEnabled, &s.CloudRangesEnabled, &s.TakeoverFeedEnabled, &s.FeodoEnabled, &s.DROPEnabled,
+		&s.IPsumEnabled, &s.RansomwareEnabled, &s.BadDomainsEnabled, &s.ExploitsEnabled, &s.RetireJSEnabled, &s.RPKIEnabled,
+		&s.ActivePaths, &s.ActiveBuckets, &s.ActiveServices)
+}
+
+func (s *Settings) switchOnKeyless() {
+	for _, p := range s.keylessChecks() {
+		*p = true
+	}
+}
+
+// AllKeyless reports whether every check that needs no key is on.
 func (s Settings) AllKeyless() bool {
-	for _, p := range s.optionalChecks() {
+	for _, p := range s.keylessChecks() {
 		if !*p {
 			return false
 		}

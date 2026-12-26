@@ -155,7 +155,7 @@ Also available: `-service stop`, `restart`, `status`, `uninstall`. On Linux, `-s
 | `-listen addr` | Web UI address (default `127.0.0.1:8080`) |
 | `-data-dir path` | Where `easm.db` and `easm.key` live (default: the per-user data folder, or the service's, shown on System health) |
 | `-config file` | Optional bootstrap YAML, see [docs/config.example.yaml](docs/config.example.yaml) |
-| `-reset-password user` | Offline password recovery, then exit |
+| `-reset-password user` | Offline recovery of an account, then exit: sets a new password, turns its two-factor sign-in off (for a lost phone) and signs it out everywhere |
 | `-update-check` | Say whether a newer release exists, then exit |
 | `-update` | Download, verify and install the newest release (stops/starts the service around it); `-yes` skips the question |
 | `-rollback` | Go back to the version the last update replaced (stop the agent first) |

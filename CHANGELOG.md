@@ -8,6 +8,9 @@ What changed in each release of CyberSoar EASM (called EASM Agent before 1.9.19)
 
 * **New installations start secure.** Two-factor sign-in is required, AI assistant access (MCP) is off, and every check that needs no key is on, including active checks of your own hosts, look-alike domains (and a visit to their home page), stolen logins and archived files. **Existing installations keep their settings**; *Settings* shows one button that switches those checks on.
 * **Two-factor could be put off.** Where it is required, the session made by first-time setup, and any session that lived through a restart, could be used without setting it up. Both now ask for it first.
+* **Locked out? The command line lets you back in.** `-reset-password` now also turns the account's two-factor sign-in off, for a lost phone, and ends its sign-ins. Before, a session opened earlier kept working after the reset.
+* **A busy site no longer closes findings.** When a page or file did not answer, or answered with a server error, what was found there was marked as fixed. It now stays open until the page can be read.
+* **AI services in exposure data.** Ollama, Ray, Qdrant, Milvus and ComfyUI ports are reported as risky services, also with active checks off.
 * **Still off, on purpose:** checks of addresses outside your expected networks, screenshots, and lists that are for non-commercial use only (OpenPhish and C2IntelFeeds).
 * **Malicious domains.** More than 100,000 domains used for malware, phishing and scams (HaGeZi Threat Intelligence Feeds) are compared with your names, the targets of your aliases and the scripts your pages load.
 * **Scripts from malicious domains** (EASM-WEB-016). A page that loads a script from polyfill.io, the other hosts of that attack or a listed domain is reported as High.

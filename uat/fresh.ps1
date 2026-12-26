@@ -26,6 +26,20 @@ Check 'FR-2.1' 'every check that needs no key is on' ($off.Count -eq 0) ("off: "
 $risky = @('mcp_enabled', 'active_foreign', 'openphish_enabled', 'c2intel_enabled', 'shodan_enabled', 'censys_enabled' | Where-Object { $on -contains $_ })
 Check 'FR-2.2' 'AI assistant access, other networks, non-commercial lists and services with a key are off' ($risky.Count -eq 0) ("on: " + ($risky -join ','))
 Check 'FR-2.3' 'nothing is left to switch on' ($st -notmatch 'action="/settings/recommended"')
+
+# ---- the only administrator lost the password, the phone and the recovery codes
+Stop-Agent $p
+$newPw = (New-Secret 20) + '-Bb2'
+$env:EASM_KEY_PASSPHRASE = $pass
+$out = "$newPw`n$newPw" | & $Exe -reset-password fradmin -data-dir $data 2>&1 | ForEach-Object { "$_" }
+$code = $LASTEXITCODE
+Remove-Item Env:EASM_KEY_PASSPHRASE
+Check 'FR-3.1' 'the command line resets the account and says two-factor is off' (($code -eq 0) -and (($out -join ' ') -match 'two-factor sign-in is off')) ($out | Select-Object -Last 1)
+$p = Start-Agent $Exe $data 18104 $pass @('-no-browser')
+Check 'FR-3.2' 'the old session no longer works' ((Invoke-Page $a $B '/settings').l -eq '/login')
+$script:TotpKeys.Remove('fradmin')
+$a = Connect-Agent $B 'fradmin' $newPw # asks for a new two-factor set-up
+Check 'FR-3.3' 'the new password works, and two-factor is set up again' (((Invoke-Page $a $B '/settings').c -eq 200) -and $script:TotpKeys['fradmin'])
 } finally { Stop-Agent $p }
 
 $script:Results | Export-Csv (OutPath 'fresh-results.csv') -NoTypeInformation
