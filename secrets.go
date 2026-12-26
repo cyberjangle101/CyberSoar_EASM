@@ -57,7 +57,8 @@ var secretPatterns = []struct {
 	{"a RubyGems API key", "high", 9, regexp.MustCompile(`\brubygems_[a-f0-9]{48}\b`)},
 	{"a 1Password service account token", "high", 4, regexp.MustCompile(`\bops_eyJ[A-Za-z0-9+/]{250,1000}`)},
 	{"an Azure Storage account key", "high", 11, regexp.MustCompile(`\bAccountKey=[A-Za-z0-9+/]{86}==`)},
-	{"a Discord webhook address", "medium", 33, regexp.MustCompile(`https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/[0-9]{17,20}/[\w-]{60,80}`)},
+	// Discord's path is enough: an 18-digit number and a 68-character token follow it on every host name it uses.
+	{"a Discord webhook address", "medium", 14, regexp.MustCompile(`/api/webhooks/[0-9]{17,20}/[\w-]{60,80}`)},
 	{"a Microsoft Teams webhook address", "medium", 8, regexp.MustCompile(`https://[a-z0-9-]{1,60}\.webhook\.office\.com/webhookb2/[a-z0-9@-]{36,80}/IncomingWebhook/[a-z0-9]{32}/[a-z0-9-]{36}`)},
 	{"a Google API key (check that it is restricted to your sites and the APIs you use)", "low", 4, regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 }
